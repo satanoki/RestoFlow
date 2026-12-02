@@ -7,9 +7,14 @@ venv/
 # Database
 *.sqlite3
 *.sqlite3-*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
 
 # Frontend
 node_modules/
+.npm-cache/
 dist/
 build/
 
@@ -25,6 +30,11 @@ build/
 # Personal documents
 docs/*.docx
 docs/*.pdf
+docs/**
+*.docx
+*.pdf
+*.pem
+*.key
 
 # Cache and logs
 *.log
