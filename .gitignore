@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Database
+*.sqlite3
+*.sqlite3-*
+
+# Frontend
+node_modules/
+dist/
+build/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+
+# Personal documents
+docs/*.docx
+docs/*.pdf
+
+# Cache and logs
+*.log
+.pytest_cache/
+.coverage
+
+# System
+Thumbs.db
+.DS_Store
