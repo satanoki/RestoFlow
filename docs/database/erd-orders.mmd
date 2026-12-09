@@ -1,0 +1,77 @@
+---
+config:
+  theme: neutral
+  htmlLabels: false
+---
+erDiagram
+    direction LR
+    ITEM_MODIFIER ||--o{ LINE_MODIFIER : выбран
+    MENU_ITEM ||..o{ ORDER_LINE : выбран
+    COURSE o|..o{ ORDER_LINE : упорядочивает
+    DINING_TABLE o|..o{ SALES_ORDER : размещает
+    EMPLOYEE ||..o{ SALES_ORDER : открыл
+    EMPLOYEE o|..o{ SALES_ORDER : отвечает
+    EMPLOYEE ||..o{ KITCHEN_BATCH : отправил
+    SALES_ORDER ||--|{ ORDER_GUEST : включает
+    SALES_ORDER ||--|{ ORDER_LINE : содержит
+    SALES_ORDER ||--o{ KITCHEN_BATCH : отправляет
+    ORDER_GUEST o|..o{ ORDER_LINE : получает
+    ORDER_LINE ||--o{ LINE_MODIFIER : уточняет
+    ORDER_LINE ||..|{ PORTION : содержит
+    KITCHEN_BATCH o|..|{ PORTION : передаёт
+    SALES_ORDER {
+        bigint id PK
+        varchar(12) channel
+        bigint table_id FK "NULL; UK: WHERE state = OPEN and table_id IS NOT NULL"
+        bigint responsible_id FK "NULL"
+        bigint created_by_id FK
+        varchar(12) state
+        integer discount_bp
+        bigint version
+        timestamptz created_at
+        timestamptz bill_requested_at "NULL"
+        timestamptz closed_at "NULL"
+        bigint closed_total_minor "NULL"
+        timestamptz cancelled_at "NULL"
+    }
+    ORDER_GUEST {
+        bigint order_id PK, FK
+        integer guest_no PK
+    }
+    ORDER_LINE {
+        bigint order_id PK, FK
+        integer line_no PK
+        integer guest_no FK "NULL"
+        bigint item_id FK
+        varchar(160) item_name
+        bigint base_price_minor
+        bigint course_id FK "NULL"
+        varchar(80) course_name "NULL"
+        integer course_sort_order "NULL"
+        varchar(500) comment
+    }
+    LINE_MODIFIER {
+        bigint order_id PK, FK
+        integer line_no PK, FK
+        bigint modifier_id PK, FK
+        varchar(100) group_name
+        varchar(100) modifier_name
+        bigint extra_minor
+    }
+    KITCHEN_BATCH {
+        bigint order_id PK, FK
+        integer batch_no PK
+        bigint sent_by_id FK
+        timestamptz sent_at
+    }
+    PORTION {
+        bigint order_id PK, FK
+        integer portion_no PK
+        integer line_no FK
+        integer batch_no FK "NULL"
+        varchar(12) state
+        timestamptz started_at "NULL"
+        timestamptz ready_at "NULL"
+        timestamptz served_at "NULL"
+        timestamptz cancelled_at "NULL"
+    }

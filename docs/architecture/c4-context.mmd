@@ -1,0 +1,18 @@
+---
+config:
+  theme: neutral
+  htmlLabels: false
+---
+flowchart LR
+    guest([Гость ресторана])
+    waiter([Официант])
+    cashier([Кассир])
+    cook([Повар])
+    admin([Администратор])
+    system["RestoFlow · программная система<br/>Основной зал и заказы навынос<br/>Кухня, полный расчёт и учёт продаж"]
+    guest -->|Заказ и общий счёт| waiter
+    guest -->|Заказ навынос| cashier
+    waiter -->|Waiter · открытие стола, заказ, подача| system
+    cashier -->|POS · столы, навынос, расчёт| system
+    cook -->|Kitchen · очередь и готовность| system
+    admin -->|Office · столы, справочники, отчёты| system

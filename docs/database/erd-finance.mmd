@@ -1,0 +1,42 @@
+---
+config:
+  theme: neutral
+  htmlLabels: false
+---
+erDiagram
+    direction LR
+    SALES_ORDER ||--o| PAYMENT : оплачен
+    EMPLOYEE ||..o{ PAYMENT : принял
+    EMPLOYEE ||..o{ AUDIT_EVENT : выполнил
+    SALES_ORDER o|..o{ AUDIT_EVENT : относится
+    EMPLOYEE ||--o{ IDEMPOTENT_COMMAND : запросил
+    SALES_ORDER o|..o{ IDEMPOTENT_COMMAND : относится
+    PAYMENT {
+        bigint order_id PK, FK
+        bigint amount_minor
+        varchar(8) method
+        bigint received_by_id FK
+        timestamptz paid_at
+    }
+    AUDIT_EVENT {
+        bigint id PK
+        bigint actor_id FK
+        bigint order_id FK "NULL"
+        varchar(48) action
+        varchar(48) subject_type
+        varchar(100) subject_ref
+        timestamptz occurred_at
+        varchar(500) reason "NULL"
+        jsonb before_state "NULL"
+        jsonb after_state "NULL"
+    }
+    IDEMPOTENT_COMMAND {
+        bigint actor_id PK, FK
+        varchar(48) operation PK
+        uuid request_key PK
+        char(64) request_hash
+        bigint order_id FK "NULL"
+        smallint status_code
+        jsonb receipt
+        timestamptz created_at
+    }

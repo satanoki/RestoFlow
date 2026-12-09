@@ -1,0 +1,64 @@
+---
+config:
+  theme: neutral
+  htmlLabels: false
+---
+erDiagram
+    direction TB
+    MENU_CATEGORY ||..o{ MENU_ITEM : содержит
+    MENU_ITEM ||..o{ ITEM_MODIFIER_GROUP : настраивает
+    ITEM_MODIFIER_GROUP ||..o{ ITEM_MODIFIER : предлагает
+    EMPLOYEE {
+        bigint id PK
+        varchar(150) username UK
+        varchar(150) display_name
+        varchar(128) password
+        varchar(16) role
+        boolean is_active
+        timestamptz created_at
+    }
+    django_session {
+        varchar(40) session_key PK
+        text session_data
+        timestamptz expire_date
+    }
+    DINING_TABLE {
+        bigint id PK
+        varchar(50) label UK
+        timestamptz archived_at "NULL"
+    }
+    MENU_CATEGORY {
+        bigint id PK
+        varchar(100) name UK
+        integer sort_order
+        timestamptz archived_at "NULL"
+    }
+    MENU_ITEM {
+        bigint id PK
+        bigint category_id FK, UK "UK(category_id, name)"
+        varchar(160) name UK "UK(category_id, name)"
+        bigint price_minor
+        boolean is_available
+        timestamptz archived_at "NULL"
+    }
+    ITEM_MODIFIER_GROUP {
+        bigint id PK
+        bigint item_id FK, UK "UK(item_id, name)"
+        varchar(100) name UK "UK(item_id, name)"
+        smallint min_choices
+        smallint max_choices
+        timestamptz archived_at "NULL"
+    }
+    ITEM_MODIFIER {
+        bigint id PK
+        bigint group_id FK, UK "UK(group_id, name)"
+        varchar(100) name UK "UK(group_id, name)"
+        bigint extra_minor
+        timestamptz archived_at "NULL"
+    }
+    COURSE {
+        bigint id PK
+        varchar(80) name UK
+        integer sort_order
+        timestamptz archived_at "NULL"
+    }

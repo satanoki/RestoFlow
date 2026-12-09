@@ -1,0 +1,17 @@
+---
+config:
+  theme: neutral
+  htmlLabels: false
+---
+flowchart TB
+    browser(["Браузеры сотрудников<br/>POS · Waiter · Kitchen · Office"])
+    subgraph compose["Compose · restoflow"]
+        front["frontend · React / TypeScript<br/>Статические файлы и reverse proxy"]
+        back["backend · Django / DRF<br/>HTTP API, сессии, бизнес-правила и ORM"]
+        db[("database · PostgreSQL<br/>Столы, заказы, платежи и журнал")]
+        disk["Отдельный постоянный том RestoFlow"]
+    end
+    browser -->|HTTPS · единый origin| front
+    front -->|HTTP · внутренний API| back
+    back -->|PostgreSQL wire protocol · SQL| db
+    db --- disk

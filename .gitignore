@@ -30,7 +30,7 @@ build/
 # Personal documents
 docs/*.docx
 docs/*.pdf
-docs/**
+# Project documentation is tracked by Git
 *.docx
 *.pdf
 *.pem
