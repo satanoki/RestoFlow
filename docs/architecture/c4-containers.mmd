@@ -4,11 +4,11 @@ config:
   htmlLabels: false
 ---
 flowchart TB
-    browser(["Браузеры сотрудников<br/>POS · Waiter · Kitchen · Office"])
-    subgraph compose["Compose · restoflow"]
+    browser(["Браузеры сотрудников · доверенная LAN<br/>POS · Waiter · Kitchen · Office"])
+    subgraph compose["Compose · restoflow · изолированная сеть"]
         front["frontend · React / TypeScript<br/>Статические файлы и reverse proxy"]
-        back["backend · Django / DRF<br/>HTTP API, сессии, бизнес-правила и ORM"]
-        db[("database · PostgreSQL<br/>Столы, заказы, платежи и журнал")]
+        back["backend · Django / DRF<br/>PIN, сессии, API, бизнес-правила и ORM"]
+        db[("database · PostgreSQL<br/>Сессии, столы, заказы, платежи, журнал")]
         disk["Отдельный постоянный том RestoFlow"]
     end
     browser -->|HTTPS · единый origin| front

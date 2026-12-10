@@ -4,17 +4,29 @@ config:
   htmlLabels: false
 ---
 erDiagram
-    direction TB
-    MENU_CATEGORY ||..o{ MENU_ITEM : содержит
-    MENU_ITEM ||..o{ ITEM_MODIFIER_GROUP : настраивает
-    ITEM_MODIFIER_GROUP ||..o{ ITEM_MODIFIER : предлагает
+    direction LR
+    MENU_CATEGORY ||..o{ MENU_ITEM : категория
+    MENU_ITEM ||..|{ MENU_VARIANT : варианты
+    MENU_VARIANT ||..o{ ITEM_MODIFIER_GROUP : группы
+    ITEM_MODIFIER_GROUP ||..o{ ITEM_MODIFIER : выбор
+    ITEM_MODIFIER ||--o{ LINE_MODIFIER : снимок
+    MENU_VARIANT ||..o{ ORDER_LINE : выбран
+    DINING_TABLE o|..o{ SALES_ORDER : стол
+    EMPLOYEE ||..o{ SALES_ORDER : открыл
+    EMPLOYEE o|..o{ SALES_ORDER : ответственный
+    EMPLOYEE ||..o{ KITCHEN_BATCH : отправил
+    EMPLOYEE ||..o{ PAYMENT : принял
+    EMPLOYEE ||..o{ AUDIT_EVENT : выполнил
+    EMPLOYEE ||--o{ IDEMPOTENT_COMMAND : команда
     EMPLOYEE {
         bigint id PK
         varchar(150) username UK
         varchar(150) display_name
         varchar(128) password
+        char(64) pin_lookup UK
         varchar(16) role
         boolean is_active
+        bigint auth_version
         timestamptz created_at
     }
     django_session {
@@ -25,6 +37,8 @@ erDiagram
     DINING_TABLE {
         bigint id PK
         varchar(50) label UK
+        smallint grid_col UK "UK(grid_col, grid_row)"
+        smallint grid_row UK "UK(grid_col, grid_row)"
         timestamptz archived_at "NULL"
     }
     MENU_CATEGORY {
@@ -37,14 +51,21 @@ erDiagram
         bigint id PK
         bigint category_id FK, UK "UK(category_id, name)"
         varchar(160) name UK "UK(category_id, name)"
+        boolean is_available
+        timestamptz archived_at "NULL"
+    }
+    MENU_VARIANT {
+        bigint id PK
+        bigint item_id FK, UK "UK(item_id, name)"
+        varchar(100) name UK "UK(item_id, name)"
         bigint price_minor
         boolean is_available
         timestamptz archived_at "NULL"
     }
     ITEM_MODIFIER_GROUP {
         bigint id PK
-        bigint item_id FK, UK "UK(item_id, name)"
-        varchar(100) name UK "UK(item_id, name)"
+        bigint variant_id FK, UK "UK(variant_id, name)"
+        varchar(100) name UK "UK(variant_id, name)"
         smallint min_choices
         smallint max_choices
         timestamptz archived_at "NULL"
@@ -54,11 +75,7 @@ erDiagram
         bigint group_id FK, UK "UK(group_id, name)"
         varchar(100) name UK "UK(group_id, name)"
         bigint extra_minor
-        timestamptz archived_at "NULL"
-    }
-    COURSE {
-        bigint id PK
-        varchar(80) name UK
-        integer sort_order
+        smallint max_quantity
+        boolean is_available
         timestamptz archived_at "NULL"
     }

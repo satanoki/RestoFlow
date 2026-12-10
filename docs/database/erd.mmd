@@ -5,36 +5,37 @@ config:
 ---
 erDiagram
     direction LR
-    MENU_CATEGORY ||..o{ MENU_ITEM : содержит
-    MENU_ITEM ||..o{ ITEM_MODIFIER_GROUP : настраивает
-    ITEM_MODIFIER_GROUP ||..o{ ITEM_MODIFIER : предлагает
-    ITEM_MODIFIER ||--o{ LINE_MODIFIER : выбран
-    MENU_ITEM ||..o{ ORDER_LINE : выбран
-    COURSE o|..o{ ORDER_LINE : упорядочивает
-    DINING_TABLE o|..o{ SALES_ORDER : размещает
+    MENU_CATEGORY ||..o{ MENU_ITEM : категория
+    MENU_ITEM ||..|{ MENU_VARIANT : варианты
+    MENU_VARIANT ||..o{ ITEM_MODIFIER_GROUP : группы
+    ITEM_MODIFIER_GROUP ||..o{ ITEM_MODIFIER : выбор
+    ITEM_MODIFIER ||--o{ LINE_MODIFIER : снимок
+    MENU_VARIANT ||..o{ ORDER_LINE : выбран
+    DINING_TABLE o|..o{ SALES_ORDER : стол
     EMPLOYEE ||..o{ SALES_ORDER : открыл
-    EMPLOYEE o|..o{ SALES_ORDER : отвечает
+    EMPLOYEE o|..o{ SALES_ORDER : ответственный
     EMPLOYEE ||..o{ KITCHEN_BATCH : отправил
-    SALES_ORDER ||--|{ ORDER_GUEST : включает
-    SALES_ORDER ||--|{ ORDER_LINE : содержит
-    SALES_ORDER ||--o{ KITCHEN_BATCH : отправляет
-    ORDER_GUEST o|..o{ ORDER_LINE : получает
-    ORDER_LINE ||--o{ LINE_MODIFIER : уточняет
-    ORDER_LINE ||..|{ PORTION : содержит
-    KITCHEN_BATCH o|..|{ PORTION : передаёт
-    SALES_ORDER ||--o| PAYMENT : оплачен
+    SALES_ORDER ||--|{ ORDER_GUEST : гости
+    SALES_ORDER ||--o{ ORDER_LINE : позиции
+    SALES_ORDER ||--o{ KITCHEN_BATCH : партии
+    ORDER_GUEST o|..o{ ORDER_LINE : гость
+    ORDER_LINE ||--o{ LINE_MODIFIER : добавки
+    KITCHEN_BATCH o|..|{ ORDER_LINE : отправка
+    SALES_ORDER ||--|o PAYMENT : расчёт
     EMPLOYEE ||..o{ PAYMENT : принял
     EMPLOYEE ||..o{ AUDIT_EVENT : выполнил
-    SALES_ORDER o|..o{ AUDIT_EVENT : относится
-    EMPLOYEE ||--o{ IDEMPOTENT_COMMAND : запросил
-    SALES_ORDER o|..o{ IDEMPOTENT_COMMAND : относится
+    SALES_ORDER o|..o{ AUDIT_EVENT : объект
+    EMPLOYEE ||--o{ IDEMPOTENT_COMMAND : команда
+    SALES_ORDER o|..o{ IDEMPOTENT_COMMAND : результат
     EMPLOYEE {
         bigint id PK
         varchar(150) username UK
         varchar(150) display_name
         varchar(128) password
+        char(64) pin_lookup UK
         varchar(16) role
         boolean is_active
+        bigint auth_version
         timestamptz created_at
     }
     django_session {
@@ -45,6 +46,8 @@ erDiagram
     DINING_TABLE {
         bigint id PK
         varchar(50) label UK
+        smallint grid_col UK "UK(grid_col, grid_row)"
+        smallint grid_row UK "UK(grid_col, grid_row)"
         timestamptz archived_at "NULL"
     }
     MENU_CATEGORY {
@@ -57,14 +60,21 @@ erDiagram
         bigint id PK
         bigint category_id FK, UK "UK(category_id, name)"
         varchar(160) name UK "UK(category_id, name)"
+        boolean is_available
+        timestamptz archived_at "NULL"
+    }
+    MENU_VARIANT {
+        bigint id PK
+        bigint item_id FK, UK "UK(item_id, name)"
+        varchar(100) name UK "UK(item_id, name)"
         bigint price_minor
         boolean is_available
         timestamptz archived_at "NULL"
     }
     ITEM_MODIFIER_GROUP {
         bigint id PK
-        bigint item_id FK, UK "UK(item_id, name)"
-        varchar(100) name UK "UK(item_id, name)"
+        bigint variant_id FK, UK "UK(variant_id, name)"
+        varchar(100) name UK "UK(variant_id, name)"
         smallint min_choices
         smallint max_choices
         timestamptz archived_at "NULL"
@@ -74,12 +84,8 @@ erDiagram
         bigint group_id FK, UK "UK(group_id, name)"
         varchar(100) name UK "UK(group_id, name)"
         bigint extra_minor
-        timestamptz archived_at "NULL"
-    }
-    COURSE {
-        bigint id PK
-        varchar(80) name UK
-        integer sort_order
+        smallint max_quantity
+        boolean is_available
         timestamptz archived_at "NULL"
     }
     SALES_ORDER {
@@ -87,6 +93,7 @@ erDiagram
         varchar(12) channel
         bigint table_id FK "NULL; UK: WHERE state = OPEN and table_id IS NOT NULL"
         bigint responsible_id FK "NULL"
+        varchar(150) responsible_name "NULL"
         bigint created_by_id FK
         varchar(12) state
         integer discount_bp
@@ -100,18 +107,25 @@ erDiagram
     ORDER_GUEST {
         bigint order_id PK, FK
         integer guest_no PK
+        timestamptz removed_at "NULL"
     }
     ORDER_LINE {
         bigint order_id PK, FK
         integer line_no PK
         integer guest_no FK "NULL"
-        bigint item_id FK
+        bigint variant_id FK
         varchar(160) item_name
+        varchar(100) variant_name
         bigint base_price_minor
-        bigint course_id FK "NULL"
-        varchar(80) course_name "NULL"
-        integer course_sort_order "NULL"
+        integer quantity
+        smallint course_no
         varchar(500) comment
+        integer batch_no FK "NULL"
+        varchar(12) state
+        timestamptz course_released_at "NULL"
+        timestamptz ready_at "NULL"
+        timestamptz served_at "NULL"
+        timestamptz cancelled_at "NULL"
     }
     LINE_MODIFIER {
         bigint order_id PK, FK
@@ -120,6 +134,7 @@ erDiagram
         varchar(100) group_name
         varchar(100) modifier_name
         bigint extra_minor
+        smallint quantity
     }
     KITCHEN_BATCH {
         bigint order_id PK, FK
@@ -127,21 +142,13 @@ erDiagram
         bigint sent_by_id FK
         timestamptz sent_at
     }
-    PORTION {
-        bigint order_id PK, FK
-        integer portion_no PK
-        integer line_no FK
-        integer batch_no FK "NULL"
-        varchar(12) state
-        timestamptz started_at "NULL"
-        timestamptz ready_at "NULL"
-        timestamptz served_at "NULL"
-        timestamptz cancelled_at "NULL"
-    }
     PAYMENT {
         bigint order_id PK, FK
         bigint amount_minor
         varchar(8) method
+        bigint cash_minor
+        bigint card_minor
+        bigint cash_received_minor
         bigint received_by_id FK
         timestamptz paid_at
     }

@@ -6,13 +6,10 @@ config:
 flowchart LR
     guest([Гость ресторана])
     waiter([Официант])
-    cashier([Кассир])
     cook([Повар])
     admin([Администратор])
-    system["RestoFlow · программная система<br/>Основной зал и заказы навынос<br/>Кухня, полный расчёт и учёт продаж"]
+    system["RestoFlow · программная система<br/>Зал из 11 столов и навынос<br/>Кухня, полный расчёт, учёт продаж"]
     guest -->|Заказ и общий счёт| waiter
-    guest -->|Заказ навынос| cashier
-    waiter -->|Waiter · открытие стола, заказ, подача| system
-    cashier -->|POS · столы, навынос, расчёт| system
-    cook -->|Kitchen · очередь и готовность| system
-    admin -->|Office · столы, справочники, отчёты| system
+    waiter -->|POS / Waiter · столы, заказ, подача, расчёт| system
+    cook -->|Kitchen · активные партии, готовность, стоп-лист| system
+    admin -->|POS / Kitchen / Office · управление и контроль| system

@@ -5,16 +5,19 @@ config:
 ---
 erDiagram
     direction LR
-    SALES_ORDER ||--o| PAYMENT : оплачен
+    SALES_ORDER ||--|o PAYMENT : расчёт
     EMPLOYEE ||..o{ PAYMENT : принял
     EMPLOYEE ||..o{ AUDIT_EVENT : выполнил
-    SALES_ORDER o|..o{ AUDIT_EVENT : относится
-    EMPLOYEE ||--o{ IDEMPOTENT_COMMAND : запросил
-    SALES_ORDER o|..o{ IDEMPOTENT_COMMAND : относится
+    SALES_ORDER o|..o{ AUDIT_EVENT : объект
+    EMPLOYEE ||--o{ IDEMPOTENT_COMMAND : команда
+    SALES_ORDER o|..o{ IDEMPOTENT_COMMAND : результат
     PAYMENT {
         bigint order_id PK, FK
         bigint amount_minor
         varchar(8) method
+        bigint cash_minor
+        bigint card_minor
+        bigint cash_received_minor
         bigint received_by_id FK
         timestamptz paid_at
     }

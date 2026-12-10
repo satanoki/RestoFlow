@@ -5,25 +5,27 @@ config:
 ---
 erDiagram
     direction LR
-    ITEM_MODIFIER ||--o{ LINE_MODIFIER : выбран
-    MENU_ITEM ||..o{ ORDER_LINE : выбран
-    COURSE o|..o{ ORDER_LINE : упорядочивает
-    DINING_TABLE o|..o{ SALES_ORDER : размещает
+    ITEM_MODIFIER ||--o{ LINE_MODIFIER : снимок
+    MENU_VARIANT ||..o{ ORDER_LINE : выбран
+    DINING_TABLE o|..o{ SALES_ORDER : стол
     EMPLOYEE ||..o{ SALES_ORDER : открыл
-    EMPLOYEE o|..o{ SALES_ORDER : отвечает
+    EMPLOYEE o|..o{ SALES_ORDER : ответственный
     EMPLOYEE ||..o{ KITCHEN_BATCH : отправил
-    SALES_ORDER ||--|{ ORDER_GUEST : включает
-    SALES_ORDER ||--|{ ORDER_LINE : содержит
-    SALES_ORDER ||--o{ KITCHEN_BATCH : отправляет
-    ORDER_GUEST o|..o{ ORDER_LINE : получает
-    ORDER_LINE ||--o{ LINE_MODIFIER : уточняет
-    ORDER_LINE ||..|{ PORTION : содержит
-    KITCHEN_BATCH o|..|{ PORTION : передаёт
+    SALES_ORDER ||--|{ ORDER_GUEST : гости
+    SALES_ORDER ||--o{ ORDER_LINE : позиции
+    SALES_ORDER ||--o{ KITCHEN_BATCH : партии
+    ORDER_GUEST o|..o{ ORDER_LINE : гость
+    ORDER_LINE ||--o{ LINE_MODIFIER : добавки
+    KITCHEN_BATCH o|..|{ ORDER_LINE : отправка
+    SALES_ORDER ||--|o PAYMENT : расчёт
+    SALES_ORDER o|..o{ AUDIT_EVENT : объект
+    SALES_ORDER o|..o{ IDEMPOTENT_COMMAND : результат
     SALES_ORDER {
         bigint id PK
         varchar(12) channel
         bigint table_id FK "NULL; UK: WHERE state = OPEN and table_id IS NOT NULL"
         bigint responsible_id FK "NULL"
+        varchar(150) responsible_name "NULL"
         bigint created_by_id FK
         varchar(12) state
         integer discount_bp
@@ -37,18 +39,25 @@ erDiagram
     ORDER_GUEST {
         bigint order_id PK, FK
         integer guest_no PK
+        timestamptz removed_at "NULL"
     }
     ORDER_LINE {
         bigint order_id PK, FK
         integer line_no PK
         integer guest_no FK "NULL"
-        bigint item_id FK
+        bigint variant_id FK
         varchar(160) item_name
+        varchar(100) variant_name
         bigint base_price_minor
-        bigint course_id FK "NULL"
-        varchar(80) course_name "NULL"
-        integer course_sort_order "NULL"
+        integer quantity
+        smallint course_no
         varchar(500) comment
+        integer batch_no FK "NULL"
+        varchar(12) state
+        timestamptz course_released_at "NULL"
+        timestamptz ready_at "NULL"
+        timestamptz served_at "NULL"
+        timestamptz cancelled_at "NULL"
     }
     LINE_MODIFIER {
         bigint order_id PK, FK
@@ -57,21 +66,11 @@ erDiagram
         varchar(100) group_name
         varchar(100) modifier_name
         bigint extra_minor
+        smallint quantity
     }
     KITCHEN_BATCH {
         bigint order_id PK, FK
         integer batch_no PK
         bigint sent_by_id FK
         timestamptz sent_at
-    }
-    PORTION {
-        bigint order_id PK, FK
-        integer portion_no PK
-        integer line_no FK
-        integer batch_no FK "NULL"
-        varchar(12) state
-        timestamptz started_at "NULL"
-        timestamptz ready_at "NULL"
-        timestamptz served_at "NULL"
-        timestamptz cancelled_at "NULL"
     }
