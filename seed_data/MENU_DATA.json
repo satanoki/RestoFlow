@@ -1,0 +1,3720 @@
+{
+  "schema_version": 2,
+  "currency": "RUB",
+  "price_unit": "kopeck",
+  "status": "prepared_seed_data_pending_approval",
+  "notes": [
+    "Данные для будущего seed, не готовый импорт Django.",
+    "Исходные названия и цены сохранены в source_name каждого варианта.",
+    "Неизвестные составы, веса и вкусы не добавлены. Вкусы Хорнета не указаны; оставить без выбора вкуса до уточнения.",
+    "Основа каши, окрошки, виды чая и эспрессо-тоник перенесены из исходного JSON без дополнительной сверки фото.",
+    "Лимит 10 единиц каждой добавки к завтраку — предложенная настраиваемая граница, не согласованное бизнес-требование.",
+    "portion_label — исходная справочная подпись; не отдельное поле ERD. Для единственного варианта имя Стандартный, интерфейс не требует выбора."
+  ],
+  "categories": [
+    {
+      "name": "Завтраки",
+      "sort_order": 0,
+      "items": [
+        {
+          "name": "Английский завтрак",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Английский завтрак",
+              "price_minor": 50000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Приготовление яиц",
+                  "min_choices": 1,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Глазунья",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Скрэмбл",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                },
+                {
+                  "name": "Добавки к завтраку",
+                  "min_choices": 0,
+                  "max_choices": 8,
+                  "options": [
+                    {
+                      "name": "Куриное филе запеченное",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Сыр творожный",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Форель с/с",
+                      "extra_minor": 30000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Авокадо",
+                      "extra_minor": 15000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Чеддер",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Охотничьи колбаски",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Пармезан",
+                      "extra_minor": 12000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Хашбраун 1 шт.",
+                      "extra_minor": 7000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Овсяная каша с фруктами",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Овсяная каша с фруктами",
+              "price_minor": 25000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Основа",
+                  "min_choices": 1,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "На молоке",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "На воде",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                },
+                {
+                  "name": "Добавки к завтраку",
+                  "min_choices": 0,
+                  "max_choices": 8,
+                  "options": [
+                    {
+                      "name": "Куриное филе запеченное",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Сыр творожный",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Форель с/с",
+                      "extra_minor": 30000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Авокадо",
+                      "extra_minor": 15000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Чеддер",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Охотничьи колбаски",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Пармезан",
+                      "extra_minor": 12000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Хашбраун 1 шт.",
+                      "extra_minor": 7000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Омлет классический",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Омлет классический",
+              "price_minor": 32000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Добавки к завтраку",
+                  "min_choices": 0,
+                  "max_choices": 8,
+                  "options": [
+                    {
+                      "name": "Куриное филе запеченное",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Сыр творожный",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Форель с/с",
+                      "extra_minor": 30000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Авокадо",
+                      "extra_minor": 15000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Чеддер",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Охотничьи колбаски",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Пармезан",
+                      "extra_minor": 12000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Хашбраун 1 шт.",
+                      "extra_minor": 7000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Шакшука",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Шакшука",
+              "price_minor": 38000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Добавки к завтраку",
+                  "min_choices": 0,
+                  "max_choices": 8,
+                  "options": [
+                    {
+                      "name": "Куриное филе запеченное",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Сыр творожный",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Форель с/с",
+                      "extra_minor": 30000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Авокадо",
+                      "extra_minor": 15000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Чеддер",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Охотничьи колбаски",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Пармезан",
+                      "extra_minor": 12000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Хашбраун 1 шт.",
+                      "extra_minor": 7000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Скрэмбл с лососем, хашбраун и овощным миксом",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Скрэмбл с лососем, хашбраун и овощным миксом",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Добавки к завтраку",
+                  "min_choices": 0,
+                  "max_choices": 8,
+                  "options": [
+                    {
+                      "name": "Куриное филе запеченное",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Сыр творожный",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Форель с/с",
+                      "extra_minor": 30000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Авокадо",
+                      "extra_minor": 15000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Чеддер",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Охотничьи колбаски",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Пармезан",
+                      "extra_minor": 12000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Хашбраун 1 шт.",
+                      "extra_minor": 7000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Клаб сэндвич с курицей и картофелем фри",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Клаб сэндвич с курицей и картофелем фри",
+              "price_minor": 55000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Добавки к завтраку",
+                  "min_choices": 0,
+                  "max_choices": 8,
+                  "options": [
+                    {
+                      "name": "Куриное филе запеченное",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Сыр творожный",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Форель с/с",
+                      "extra_minor": 30000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Авокадо",
+                      "extra_minor": 15000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Чеддер",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Охотничьи колбаски",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Пармезан",
+                      "extra_minor": 12000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Хашбраун 1 шт.",
+                      "extra_minor": 7000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Блинчики сладкие",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Блинчики сладкие",
+              "price_minor": 25000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Добавки к завтраку",
+                  "min_choices": 0,
+                  "max_choices": 8,
+                  "options": [
+                    {
+                      "name": "Куриное филе запеченное",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Сыр творожный",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Форель с/с",
+                      "extra_minor": 30000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Авокадо",
+                      "extra_minor": 15000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Чеддер",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Охотничьи колбаски",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Пармезан",
+                      "extra_minor": 12000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Хашбраун 1 шт.",
+                      "extra_minor": 7000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Блинчики с курицей и грибами",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Блинчики с курицей и грибами",
+              "price_minor": 37000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Добавки к завтраку",
+                  "min_choices": 0,
+                  "max_choices": 8,
+                  "options": [
+                    {
+                      "name": "Куриное филе запеченное",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Сыр творожный",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Форель с/с",
+                      "extra_minor": 30000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Авокадо",
+                      "extra_minor": 15000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Чеддер",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Охотничьи колбаски",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Пармезан",
+                      "extra_minor": 12000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Хашбраун 1 шт.",
+                      "extra_minor": 7000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Блинчики с лососем, авокадо и творожным сыром",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Блинчики с лососем, авокадо и творожным сыром",
+              "price_minor": 56000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Добавки к завтраку",
+                  "min_choices": 0,
+                  "max_choices": 8,
+                  "options": [
+                    {
+                      "name": "Куриное филе запеченное",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Сыр творожный",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Форель с/с",
+                      "extra_minor": 30000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Авокадо",
+                      "extra_minor": 15000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Чеддер",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Охотничьи колбаски",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Пармезан",
+                      "extra_minor": 12000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Хашбраун 1 шт.",
+                      "extra_minor": 7000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Сырники с джемом и сметаной",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Сырники с джемом и сметаной",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Добавки к завтраку",
+                  "min_choices": 0,
+                  "max_choices": 8,
+                  "options": [
+                    {
+                      "name": "Куриное филе запеченное",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Сыр творожный",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Форель с/с",
+                      "extra_minor": 30000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Авокадо",
+                      "extra_minor": 15000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Чеддер",
+                      "extra_minor": 6000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Охотничьи колбаски",
+                      "extra_minor": 10000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Пармезан",
+                      "extra_minor": 12000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Хашбраун 1 шт.",
+                      "extra_minor": 7000,
+                      "max_quantity": 10,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Салаты",
+      "sort_order": 1,
+      "items": [
+        {
+          "name": "Стейк салат с телятиной",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Стейк салат с телятиной",
+              "price_minor": 68000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "250 г"
+            }
+          ]
+        },
+        {
+          "name": "Грин салат с лососем",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Грин салат с лососем",
+              "price_minor": 68000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "250 г"
+            }
+          ]
+        },
+        {
+          "name": "Греческий с Фетой",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Греческий с Фетой",
+              "price_minor": 45000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "250 г"
+            }
+          ]
+        },
+        {
+          "name": "Цезарь с курицей",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Цезарь с курицей",
+              "price_minor": 54000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "300 г"
+            }
+          ]
+        },
+        {
+          "name": "Цезарь с креветками",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Цезарь с креветками",
+              "price_minor": 68000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "300 г"
+            }
+          ]
+        },
+        {
+          "name": "Теплый салат с морепродуктами",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Теплый салат с морепродуктами",
+              "price_minor": 75000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "250 г"
+            }
+          ]
+        },
+        {
+          "name": "Салат Нисуаз",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Салат Нисуаз",
+              "price_minor": 75000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "250 г"
+            }
+          ]
+        },
+        {
+          "name": "Боул салат с лососем",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Боул салат с лососем",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "350 г"
+            }
+          ]
+        },
+        {
+          "name": "Салат с хрустящими баклажанами",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Салат с хрустящими баклажанами",
+              "price_minor": 49000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "300 г"
+            }
+          ]
+        },
+        {
+          "name": "Оливье с сёмгой",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Оливье с сёмгой",
+              "price_minor": 55000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "250 г"
+            }
+          ]
+        },
+        {
+          "name": "Цезарь с семгой",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Цезарь с семгой",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "300 г"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Закуски",
+      "sort_order": 2,
+      "items": [
+        {
+          "name": "Ассорти брускетт",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Ассорти брускетт",
+              "price_minor": 58000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "3 шт."
+            }
+          ]
+        },
+        {
+          "name": "Семга малосольная",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Семга малосольная",
+              "price_minor": 60000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "100 г"
+            }
+          ]
+        },
+        {
+          "name": "Овощная тарелка",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Овощная тарелка",
+              "price_minor": 45000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "450 г"
+            }
+          ]
+        },
+        {
+          "name": "Креветки в соусе Васаби",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Креветки в соусе Васаби",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "200 г"
+            }
+          ]
+        },
+        {
+          "name": "Лаваш с сулугуни, шпинатом и вялеными томатами",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Лаваш с сулугуни, шпинатом и вялеными томатами",
+              "price_minor": 48000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "300 г"
+            }
+          ]
+        },
+        {
+          "name": "Шаурма с курицей",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Шаурма с курицей",
+              "price_minor": 45000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "400 г"
+            }
+          ]
+        },
+        {
+          "name": "Хрустящие медальоны из камамбера с ягодным соусом",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Хрустящие медальоны из камамбера с ягодным соусом",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "6 шт."
+            }
+          ]
+        },
+        {
+          "name": "Бургер Чикен Чиз",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Бургер Чикен Чиз",
+              "price_minor": 40000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "250 г"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Первые блюда",
+      "sort_order": 3,
+      "items": [
+        {
+          "name": "Том Ям с морепродуктами",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Том Ям с морепродуктами",
+              "price_minor": 78000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "500 г"
+            }
+          ]
+        },
+        {
+          "name": "Окрошка с говядиной",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Окрошка с говядиной",
+              "price_minor": 40000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Основа",
+                  "min_choices": 1,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "На айране",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "На квасе",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "350 г"
+            }
+          ]
+        },
+        {
+          "name": "Кукси",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Кукси",
+              "price_minor": 48000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "500 г"
+            }
+          ]
+        },
+        {
+          "name": "Чечевичный крем суп с сухариками",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Чечевичный крем суп с сухариками",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "350 г"
+            }
+          ]
+        },
+        {
+          "name": "Куриный суп с лапшой",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Куриный суп с лапшой",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "350 г"
+            }
+          ]
+        },
+        {
+          "name": "Грибной крем суп",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Грибной крем суп",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "350 г"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Гарниры",
+      "sort_order": 4,
+      "items": [
+        {
+          "name": "Киноа с овощами",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Киноа с овощами",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "150 г"
+            }
+          ]
+        },
+        {
+          "name": "Картофель фри",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Картофель фри",
+              "price_minor": 25000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "150 г"
+            }
+          ]
+        },
+        {
+          "name": "Пюре картофельное",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Пюре картофельное",
+              "price_minor": 20000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "150 г"
+            }
+          ]
+        },
+        {
+          "name": "Картофель по-деревенски",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Картофель по-деревенски",
+              "price_minor": 25000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "150 г"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Вторые блюда",
+      "sort_order": 5,
+      "items": [
+        {
+          "name": "Куриное бедро в соусе терияки с нежным рисом",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Куриное бедро в соусе терияки с нежным рисом",
+              "price_minor": 60000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "350 г"
+            }
+          ]
+        },
+        {
+          "name": "Куриная грудка с цукини и соусом Дор-Блю",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Куриная грудка с цукини и соусом Дор-Блю",
+              "price_minor": 55000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "350 г"
+            }
+          ]
+        },
+        {
+          "name": "Котлеты из индейки с картофельным пюре",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Котлеты из индейки с картофельным пюре",
+              "price_minor": 50000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "400 г"
+            }
+          ]
+        },
+        {
+          "name": "Паста с морепродуктами в сливочном соусе",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Паста с морепродуктами в сливочном соусе",
+              "price_minor": 70000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "450 г"
+            }
+          ]
+        },
+        {
+          "name": "Равиоли со шпинатом и сливочным сыром",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Равиоли со шпинатом и сливочным сыром",
+              "price_minor": 45000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "350 г"
+            }
+          ]
+        },
+        {
+          "name": "Пельмени домашние",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Пельмени домашние",
+              "price_minor": 40000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "250 г"
+            }
+          ]
+        },
+        {
+          "name": "Семга со сливочным рисом в соусе песто",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Семга со сливочным рисом в соусе песто",
+              "price_minor": 95000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "150/200 г"
+            }
+          ]
+        },
+        {
+          "name": "Бефстроганов с картофельным пюре и маринованными огурчиками",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Бефстроганов с картофельным пюре и маринованными огурчиками",
+              "price_minor": 55000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "500 г"
+            }
+          ]
+        },
+        {
+          "name": "Куриная отбивная по-королевски с картофелем фри и овощным миксом",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Куриная отбивная по-королевски с картофелем фри и овощным миксом",
+              "price_minor": 60000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "350 г"
+            }
+          ]
+        },
+        {
+          "name": "Фетучини с семгой",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Фетучини с семгой",
+              "price_minor": 68000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "400 г"
+            }
+          ]
+        },
+        {
+          "name": "Фетучини с курицей и грибами",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Фетучини с курицей и грибами",
+              "price_minor": 48000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "400 г"
+            }
+          ]
+        },
+        {
+          "name": "Медальоны из телятины с перечно-грибным соусом",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Медальоны из телятины с перечно-грибным соусом",
+              "price_minor": 99000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "200/350 г"
+            }
+          ]
+        },
+        {
+          "name": "Кебаб из телятины с домашней аджикой и маринованным луком",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Кебаб из телятины с домашней аджикой и маринованным луком",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "150/300 г"
+            }
+          ]
+        },
+        {
+          "name": "Говядина с картофелем и грибами в сливочном соусе",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Говядина с картофелем и грибами в сливочном соусе",
+              "price_minor": 64000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "450 г"
+            }
+          ]
+        },
+        {
+          "name": "Томленая телятина с овощами",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Томленая телятина с овощами",
+              "price_minor": 68000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "450 г"
+            }
+          ]
+        },
+        {
+          "name": "Филе индейки в сливочном соусе с брокколи, фасолью и болгарским перцем",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Филе индейки в сливочном соусе с брокколи, фасолью и болгарским перцем",
+              "price_minor": 55000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "450 г"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Пицца и пиде",
+      "sort_order": 6,
+      "items": [
+        {
+          "name": "Маргарита",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "30 см",
+              "source_name": "Маргарита 30 см",
+              "price_minor": 39000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 20000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "30 см"
+            },
+            {
+              "name": "40 см",
+              "source_name": "Маргарита 40 см",
+              "price_minor": 53000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 30000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "40 см"
+            }
+          ]
+        },
+        {
+          "name": "Барбекю",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "30 см",
+              "source_name": "Барбекю 30 см",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 20000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "30 см"
+            },
+            {
+              "name": "40 см",
+              "source_name": "Барбекю 40 см",
+              "price_minor": 87000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 30000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "40 см"
+            }
+          ]
+        },
+        {
+          "name": "Цезарь",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "30 см",
+              "source_name": "Цезарь 30 см",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 20000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "30 см"
+            },
+            {
+              "name": "40 см",
+              "source_name": "Цезарь 40 см",
+              "price_minor": 85000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 30000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "40 см"
+            }
+          ]
+        },
+        {
+          "name": "Детская",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "30 см",
+              "source_name": "Детская 30 см",
+              "price_minor": 53000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 20000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "30 см"
+            },
+            {
+              "name": "40 см",
+              "source_name": "Детская 40 см",
+              "price_minor": 63000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 30000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "40 см"
+            }
+          ]
+        },
+        {
+          "name": "Мясная",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "30 см",
+              "source_name": "Мясная 30 см",
+              "price_minor": 70000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 20000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "30 см"
+            },
+            {
+              "name": "40 см",
+              "source_name": "Мясная 40 см",
+              "price_minor": 95000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 30000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "40 см"
+            }
+          ]
+        },
+        {
+          "name": "Пепперони",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "30 см",
+              "source_name": "Пепперони 30 см",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 20000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "30 см"
+            },
+            {
+              "name": "40 см",
+              "source_name": "Пепперони 40 см",
+              "price_minor": 80000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 30000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "40 см"
+            }
+          ]
+        },
+        {
+          "name": "Жульен с курицей",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "30 см",
+              "source_name": "Жульен с курицей 30 см",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 20000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "30 см"
+            },
+            {
+              "name": "40 см",
+              "source_name": "Жульен с курицей 40 см",
+              "price_minor": 85000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 30000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "40 см"
+            }
+          ]
+        },
+        {
+          "name": "Четыре сыра",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "30 см",
+              "source_name": "Четыре сыра 30 см",
+              "price_minor": 74000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 20000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "30 см"
+            },
+            {
+              "name": "40 см",
+              "source_name": "Четыре сыра 40 см",
+              "price_minor": 94000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 30000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "40 см"
+            }
+          ]
+        },
+        {
+          "name": "Ветчина-Грибы",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "30 см",
+              "source_name": "Ветчина-Грибы 30 см",
+              "price_minor": 59000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 20000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "30 см"
+            },
+            {
+              "name": "40 см",
+              "source_name": "Ветчина-Грибы 40 см",
+              "price_minor": 79000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 30000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "40 см"
+            }
+          ]
+        },
+        {
+          "name": "Мексиканская",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "30 см",
+              "source_name": "Мексиканская 30 см",
+              "price_minor": 67000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 20000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "30 см"
+            },
+            {
+              "name": "40 см",
+              "source_name": "Мексиканская 40 см",
+              "price_minor": 90000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 30000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "40 см"
+            }
+          ]
+        },
+        {
+          "name": "Чизбургер",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "30 см",
+              "source_name": "Чизбургер 30 см",
+              "price_minor": 69000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 20000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "30 см"
+            },
+            {
+              "name": "40 см",
+              "source_name": "Чизбургер 40 см",
+              "price_minor": 89000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Дополнительно",
+                  "min_choices": 0,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Сырный борт",
+                      "extra_minor": 30000,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "40 см"
+            }
+          ]
+        },
+        {
+          "name": "Пиде с сыром",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Пиде с сыром",
+              "price_minor": 32000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Пиде с курицей и сыром",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Пиде с курицей и сыром",
+              "price_minor": 40000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Фирменные роллы",
+      "sort_order": 7,
+      "items": [
+        {
+          "name": "Дрим ролл",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Дрим ролл",
+              "price_minor": 99500,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Эби Туна",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Эби Туна",
+              "price_minor": 87000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Спайси лосось",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Спайси лосось",
+              "price_minor": 80000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Тар Тар Лосось",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Тар Тар Лосось",
+              "price_minor": 78000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Тар Тар Тунец",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Тар Тар Тунец",
+              "price_minor": 78000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Туна Ролл",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Туна Ролл",
+              "price_minor": 68000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Красный дракон",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Красный дракон",
+              "price_minor": 82000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Черный дракон",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Черный дракон",
+              "price_minor": 89000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Филадельфия",
+      "sort_order": 8,
+      "items": [
+        {
+          "name": "Филадельфия Классик",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Филадельфия Классик",
+              "price_minor": 75000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Филадельфия с креветкой",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Филадельфия с креветкой",
+              "price_minor": 75000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Филадельфия Лайт",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Филадельфия Лайт",
+              "price_minor": 60000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Филадельфия Голд",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Филадельфия Голд",
+              "price_minor": 99000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Филадельфия с угрём",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Филадельфия с угрём",
+              "price_minor": 85000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Филадельфия Темпура",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Филадельфия Темпура",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Калифорния",
+      "sort_order": 9,
+      "items": [
+        {
+          "name": "Калифорния с лососем",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Калифорния с лососем",
+              "price_minor": 60000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Калифорния с тунцом",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Калифорния с тунцом",
+              "price_minor": 60000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Калифорния с крабом",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Калифорния с крабом",
+              "price_minor": 55000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Калифорния Темпура",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Калифорния Темпура",
+              "price_minor": 60000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Роллы",
+      "sort_order": 10,
+      "items": [
+        {
+          "name": "Вулкан с лососем",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Вулкан с лососем",
+              "price_minor": 60000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Вулкан с креветкой",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Вулкан с креветкой",
+              "price_minor": 55000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Темпура Микс",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Темпура Микс",
+              "price_minor": 78000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Унаги темпура",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Унаги темпура",
+              "price_minor": 68000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Гейзер с лососем",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Гейзер с лососем",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Гейзер с креветкой",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Гейзер с креветкой",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Теплый с тунцом",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Теплый с тунцом",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Левел",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Левел",
+              "price_minor": 65000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Маки",
+      "sort_order": 11,
+      "items": [
+        {
+          "name": "Маки с лососем",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Маки с лососем",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Маки с угрём",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Маки с угрём",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Маки с тунцом",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Маки с тунцом",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Маки с креветкой",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Маки с креветкой",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Маки с крабом",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Маки с крабом",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Маки с огурцом",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Маки с огурцом",
+              "price_minor": 20000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Детское меню",
+      "sort_order": 12,
+      "items": [
+        {
+          "name": "Салатик овощной",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Салатик овощной",
+              "price_minor": 20000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Овощные палочки",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Овощные палочки",
+              "price_minor": 20000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Суп с мини пельмешками",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Суп с мини пельмешками",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Суп с фрикадельками из индейки",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Суп с фрикадельками из индейки",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Бантики с сыром",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Бантики с сыром",
+              "price_minor": 25000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Сливочная паста с митболами",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Сливочная паста с митболами",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Маленькие пельмешки со сметаной",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Маленькие пельмешки со сметаной",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Домашние куриные колбаски с картофельным пюре",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Домашние куриные колбаски с картофельным пюре",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Куриные наггетсы",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Куриные наггетсы",
+              "price_minor": 28000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Чизбургер с картофельными смайлами",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Чизбургер с картофельными смайлами",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Фруктовый салатик",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Фруктовый салатик",
+              "price_minor": 25000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Десерты",
+      "sort_order": 13,
+      "items": [
+        {
+          "name": "Кюнефе с мороженым",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Кюнефе с мороженым",
+              "price_minor": 45000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Пахлава Хавуч с мороженым",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Пахлава Хавуч с мороженым",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Макаронс",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Макаронс",
+              "price_minor": 18000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Наполеон",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Наполеон",
+              "price_minor": 28000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Медовик",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Медовик",
+              "price_minor": 28000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Медовик шоколадный",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Медовик шоколадный",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Эстерхази",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Эстерхази",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Орео",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Орео",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Дубайский чизкейк",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Дубайский чизкейк",
+              "price_minor": 34000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Чизкейк Баунти",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Чизкейк Баунти",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        },
+        {
+          "name": "Чизкейк домашний",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Чизкейк домашний",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Кофе",
+      "sort_order": 14,
+      "items": [
+        {
+          "name": "Эспрессо",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Эспрессо",
+              "price_minor": 12000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "20 мл"
+            }
+          ]
+        },
+        {
+          "name": "Доппио",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Доппио",
+              "price_minor": 18000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "40 мл"
+            }
+          ]
+        },
+        {
+          "name": "Американо",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Американо",
+              "price_minor": 17000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "150 мл"
+            }
+          ]
+        },
+        {
+          "name": "Капучино",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "250 мл",
+              "source_name": "Капучино 250 мл",
+              "price_minor": 20000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "250 мл"
+            },
+            {
+              "name": "300 мл",
+              "source_name": "Капучино 300 мл",
+              "price_minor": 25000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "300 мл"
+            }
+          ]
+        },
+        {
+          "name": "Латте",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Латте",
+              "price_minor": 25000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "300 мл"
+            }
+          ]
+        },
+        {
+          "name": "Флэт Уайт",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Флэт Уайт",
+              "price_minor": 22000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "250 мл"
+            }
+          ]
+        },
+        {
+          "name": "Раф",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "250 мл",
+              "source_name": "Раф 250 мл",
+              "price_minor": 22000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "250 мл"
+            },
+            {
+              "name": "300 мл",
+              "source_name": "Раф 300 мл",
+              "price_minor": 27000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "300 мл"
+            }
+          ]
+        },
+        {
+          "name": "Какао маршмелоу",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Какао маршмелоу",
+              "price_minor": 22000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "250 мл"
+            }
+          ]
+        },
+        {
+          "name": "Бейбичино",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Бейбичино",
+              "price_minor": 20000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "250 мл"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Кофейные напитки",
+      "sort_order": 15,
+      "items": [
+        {
+          "name": "Айс латте",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Айс латте",
+              "price_minor": 27000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "400 мл"
+            }
+          ]
+        },
+        {
+          "name": "Айс латте ОРЕО",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Айс латте ОРЕО",
+              "price_minor": 32000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "400 мл"
+            }
+          ]
+        },
+        {
+          "name": "Хорнет в ассортименте",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Хорнет в ассортименте",
+              "price_minor": 27000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "400 мл"
+            }
+          ]
+        },
+        {
+          "name": "Эспрессо-тоник",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Эспрессо-тоник",
+              "price_minor": 27000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "400 мл"
+            }
+          ]
+        },
+        {
+          "name": "Эспрессо-тоник «АНАНАС/ПЕРСИК»",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Эспрессо-тоник «АНАНАС/ПЕРСИК»",
+              "price_minor": 32000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Вкус",
+                  "min_choices": 1,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Ананас",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Персик",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Капучино «Сникерс»",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Капучино «Сникерс»",
+              "price_minor": 32000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "300 мл"
+            }
+          ]
+        },
+        {
+          "name": "Латте «СИНАБОН»",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Латте «СИНАБОН»",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "300 мл"
+            }
+          ]
+        },
+        {
+          "name": "Аффогато",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Аффогато",
+              "price_minor": 20000,
+              "is_available": true,
+              "modifier_groups": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Чай",
+      "sort_order": 16,
+      "items": [
+        {
+          "name": "Чай в ассортименте",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "0,3 л",
+              "source_name": "Чай в ассортименте 0,3 л",
+              "price_minor": 12000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Вид чая",
+                  "min_choices": 1,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Черный",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Зеленый",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Бергамот",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Молочный улун",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "0,3 л"
+            },
+            {
+              "name": "0,9 л",
+              "source_name": "Чай в ассортименте 0,9 л",
+              "price_minor": 27000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Вид чая",
+                  "min_choices": 1,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Черный",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Зеленый",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Бергамот",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Молочный улун",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "0,9 л"
+            }
+          ]
+        },
+        {
+          "name": "Чай Облепиха/Апельсин",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "0,4 л",
+              "source_name": "Чай Облепиха/Апельсин 0,4 л",
+              "price_minor": 25000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            },
+            {
+              "name": "0,9 л",
+              "source_name": "Чай Облепиха/Апельсин 0,9 л",
+              "price_minor": 50000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,9 л"
+            }
+          ]
+        },
+        {
+          "name": "Чай Клубничный с мятой",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "0,4 л",
+              "source_name": "Чай Клубничный с мятой 0,4 л",
+              "price_minor": 25000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            },
+            {
+              "name": "0,9 л",
+              "source_name": "Чай Клубничный с мятой 0,9 л",
+              "price_minor": 50000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,9 л"
+            }
+          ]
+        },
+        {
+          "name": "Чай Манго/цитрус",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "0,4 л",
+              "source_name": "Чай Манго/цитрус 0,4 л",
+              "price_minor": 25000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            },
+            {
+              "name": "0,9 л",
+              "source_name": "Чай Манго/цитрус 0,9 л",
+              "price_minor": 50000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,9 л"
+            }
+          ]
+        },
+        {
+          "name": "Чай по-мароккански",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "0,4 л",
+              "source_name": "Чай по-мароккански 0,4 л",
+              "price_minor": 25000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            },
+            {
+              "name": "0,9 л",
+              "source_name": "Чай по-мароккански 0,9 л",
+              "price_minor": 50000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,9 л"
+            }
+          ]
+        },
+        {
+          "name": "Чай Стамбул",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "0,4 л",
+              "source_name": "Чай Стамбул 0,4 л",
+              "price_minor": 25000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            },
+            {
+              "name": "0,9 л",
+              "source_name": "Чай Стамбул 0,9 л",
+              "price_minor": 50000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,9 л"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Милкшейки и смузи",
+      "sort_order": 17,
+      "items": [
+        {
+          "name": "Милкшейк",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Милкшейк",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Вкус",
+                  "min_choices": 1,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Шоколад",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Клубника",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Ваниль",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Фисташка-малина",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "0,3 л"
+            }
+          ]
+        },
+        {
+          "name": "Смузи клубника/банан",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Смузи клубника/банан",
+              "price_minor": 40000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Смузи Ягодный",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Смузи Ягодный",
+              "price_minor": 40000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Смузи Манго",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Смузи Манго",
+              "price_minor": 40000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Фреш Апельсин",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "0,3 л",
+              "source_name": "Фреш Апельсин 0,3 л",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,3 л"
+            },
+            {
+              "name": "0,4 л",
+              "source_name": "Фреш Апельсин 0,4 л",
+              "price_minor": 45000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Лимонады",
+      "sort_order": 18,
+      "items": [
+        {
+          "name": "Клубничный",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Клубничный",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Грейпфрут/бузина",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Грейпфрут/бузина",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Ананас/анчан",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Ананас/анчан",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Манго/маракуйя",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Манго/маракуйя",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Огуречный «ДЕТОКС»",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Огуречный «ДЕТОКС»",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Мохито Классик",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Мохито Классик",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Мохито Клубника",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Мохито Клубника",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Мохито Маракуйя",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Мохито Маракуйя",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Холодные чаи",
+      "sort_order": 19,
+      "items": [
+        {
+          "name": "Смородина/лайм",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Смородина/лайм",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Персик/манго",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Персик/манго",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Клубника/лимон",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Клубника/лимон",
+              "price_minor": 30000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Манго с клубничным мусом",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Манго с клубничным мусом",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        },
+        {
+          "name": "Киви с клубничным мусом",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "Стандартный",
+              "source_name": "Киви с клубничным мусом",
+              "price_minor": 35000,
+              "is_available": true,
+              "modifier_groups": [],
+              "portion_label": "0,4 л"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Соки",
+      "sort_order": 20,
+      "items": [
+        {
+          "name": "Сок",
+          "is_available": true,
+          "variants": [
+            {
+              "name": "0,2 л",
+              "source_name": "Сок 0,2 л",
+              "price_minor": 10000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Вкус",
+                  "min_choices": 1,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Ананас",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Апельсин",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Яблоко",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Персик",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Мультифрукт",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Томат",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "0,2 л"
+            },
+            {
+              "name": "0,4 л",
+              "source_name": "Сок 0,4 л",
+              "price_minor": 20000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Вкус",
+                  "min_choices": 1,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Ананас",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Апельсин",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Яблоко",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Персик",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Мультифрукт",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Томат",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "0,4 л"
+            },
+            {
+              "name": "1 л",
+              "source_name": "Сок 1 л",
+              "price_minor": 50000,
+              "is_available": true,
+              "modifier_groups": [
+                {
+                  "name": "Вкус",
+                  "min_choices": 1,
+                  "max_choices": 1,
+                  "options": [
+                    {
+                      "name": "Ананас",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Апельсин",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Яблоко",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Персик",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Мультифрукт",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    },
+                    {
+                      "name": "Томат",
+                      "extra_minor": 0,
+                      "max_quantity": 1,
+                      "is_available": true
+                    }
+                  ]
+                }
+              ],
+              "portion_label": "1 л"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

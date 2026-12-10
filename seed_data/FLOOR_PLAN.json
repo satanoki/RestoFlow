@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "status": "prepared_seed_data_pending_approval",
+  "hall_name": "Основной зал",
+  "grid": {
+    "columns": 3,
+    "rows": 7,
+    "origin": "top_left",
+    "index_base": 0
+  },
+  "entrance": {
+    "position": "bottom_center",
+    "outside_grid": true
+  },
+  "tables": [
+    {
+      "label": "1",
+      "grid_col": 0,
+      "grid_row": 6
+    },
+    {
+      "label": "2",
+      "grid_col": 0,
+      "grid_row": 4
+    },
+    {
+      "label": "3",
+      "grid_col": 0,
+      "grid_row": 2
+    },
+    {
+      "label": "4",
+      "grid_col": 0,
+      "grid_row": 0
+    },
+    {
+      "label": "5",
+      "grid_col": 1,
+      "grid_row": 0
+    },
+    {
+      "label": "6",
+      "grid_col": 2,
+      "grid_row": 0
+    },
+    {
+      "label": "7",
+      "grid_col": 2,
+      "grid_row": 2
+    },
+    {
+      "label": "8",
+      "grid_col": 2,
+      "grid_row": 4
+    },
+    {
+      "label": "9",
+      "grid_col": 2,
+      "grid_row": 6
+    },
+    {
+      "label": "10",
+      "grid_col": 1,
+      "grid_row": 6
+    },
+    {
+      "label": "11",
+      "grid_col": 1,
+      "grid_row": 3
+    }
+  ],
+  "notes": [
+    "Координаты логические, не физические размеры помещения.",
+    "Цвет, занятость, сумма, ответственный и гости вычисляются из текущего заказа, не хранятся в seed."
+  ]
+}
