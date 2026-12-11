@@ -41,6 +41,8 @@ docs/*.pdf
 *.log
 .pytest_cache/
 .coverage
+/htmlcov/
+/.local-swagger/
 
 # System
 Thumbs.db

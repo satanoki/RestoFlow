@@ -2,6 +2,8 @@ import os
 import sys
 from getpass import getpass
 
+from django.conf import settings
+
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, connection, transaction
@@ -24,7 +26,11 @@ class Command(BaseCommand):
 
     @sensitive_variables()
     def handle(self, *args, **options):
-        if connection.vendor != "postgresql" or connection.settings_dict["NAME"] not in {"restoflow", "restoflow_test"}:
+        database = connection.settings_dict["NAME"]
+        allowed = database in {"restoflow", "restoflow_test"} or (
+            database == "restoflow_swagger" and settings.SETTINGS_MODULE == "restoflow.settings_swagger_local"
+        )
+        if connection.vendor != "postgresql" or not allowed:
             raise CommandError("Use the isolated RestoFlow PostgreSQL profile.")
         try:
             keys = pin_keys()

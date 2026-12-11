@@ -80,7 +80,7 @@ npm.cmd --prefix frontend run build
 
 ## Целевая PostgreSQL для разработки (S1-05)
 
-`restoflow.settings_postgres` запускает приложение `restaurant` с целевой схемой и API. Рабочий MVP по-прежнему запускается через `setup.bat` и `start.bat` со своим приложением `pos`, окружением `.venv` и SQLite. Заказы и сотрудники MVP остаются в SQLite. Последняя подтверждённая точка Git перед S1-06 — `85ce5b5` в `develop`.
+`restoflow.settings_postgres` запускает приложение `restaurant` с целевой схемой и API. Рабочий MVP по-прежнему запускается через `setup.bat` и `start.bat` со своим приложением `pos`, окружением `.venv` и SQLite. Заказы и сотрудники MVP остаются в SQLite. Последняя опубликованная точка перед S1-07 — `27a3bbe` в `develop`.
 
 Выполняйте команды в **VS Code → PowerShell** из корня репозитория. Нужны Python 3.13.17 и запущенный Docker Desktop. При необходимости подставьте путь к установленному Python 3.13.17. Активация окружений не нужна.
 
@@ -111,6 +111,65 @@ docker compose --env-file .env.postgres -p restoflow -f compose.postgres.yml up 
 .\.venv-pg\Scripts\python.exe backend/manage.py makemigrations --check --dry-run
 .\.venv-pg\Scripts\python.exe backend/manage.py test restaurant --verbosity 2
 ```
+
+## Расширенные тесты и покрытие (S1-07)
+
+Из корня проекта в **VS Code → PowerShell** загрузите настройки PostgreSQL из `.env.postgres` и выберите `restoflow.settings_postgres`. Команды используют отдельную `.venv-pg` напрямую. Django создаёт тестовую `restoflow_test` и освобождает её после прогона.
+
+```powershell
+.\.venv-pg\Scripts\python.exe -m pip install -r backend/requirements-test.txt
+.\.venv-pg\Scripts\python.exe -B -m coverage run --rcfile=backend/.coveragerc backend/manage.py test restaurant --noinput
+.\.venv-pg\Scripts\python.exe -B -m coverage report --rcfile=backend/.coveragerc
+.\.venv-pg\Scripts\python.exe -B -m coverage html --rcfile=backend/.coveragerc
+.\.venv-pg\Scripts\python.exe -B backend/manage.py spectacular --validate --fail-on-warn --file NUL
+```
+
+HTML-отчёт находится в `htmlcov/index.html`. Для повторяемой проверки гонок запустите следующие команды в отдельном процессе PowerShell или после завершения основного набора.
+
+```powershell
+$env:RESTOFLOW_RACE_REPEATS = '20'
+try {
+    .\.venv-pg\Scripts\python.exe -B backend/manage.py test restaurant --tag postgres_race --noinput --verbosity 2
+} finally {
+    Remove-Item Env:\RESTOFLOW_RACE_REPEATS
+}
+```
+
+Методика и фактические результаты приведены в [протоколе проверок](docs/testing.md).
+
+### Swagger на локальном HTTPS
+
+Используйте тот же терминал и загруженные переменные, включая два ключа PIN. Профиль `restoflow.settings_swagger_local` работает с отдельной базой `restoflow_swagger`. Если базы ещё нет, создайте её один раз в контейнере RestoFlow.
+
+```powershell
+docker compose --env-file .env.postgres -p restoflow -f compose.postgres.yml exec -T postgres psql -U restoflow -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE restoflow_swagger"
+```
+
+Команда создаёт пустую демобазу. Следующие команды применяют к ней миграции, импортируют меню и зал и запрашивают PIN трёх демосотрудников скрытым вводом. Сохраните выбранные PIN для входа в демонстрационные сессии.
+
+```powershell
+.\.venv-pg\Scripts\python.exe -B backend/manage.py migrate --noinput --settings=restoflow.settings_swagger_local
+.\.venv-pg\Scripts\python.exe -B backend/manage.py seed_restaurant --settings=restoflow.settings_swagger_local
+.\.venv-pg\Scripts\python.exe -B backend/manage.py seed_demo_employees --settings=restoflow.settings_swagger_local
+```
+
+Для нового сертификата `localhost` можно использовать OpenSSL из Git for Windows. Команда не добавляет сертификат в хранилище доверия. При наличии подходящего сертификата и ключа используйте их в команде запуска.
+
+```powershell
+New-Item -ItemType Directory -Force .local-swagger | Out-Null
+$openssl = "$env:ProgramFiles\Git\usr\bin\openssl.exe"
+& $openssl req -x509 -newkey rsa:2048 -nodes -quiet -sha256 -days 7 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' -addext 'basicConstraints=critical,CA:FALSE' -keyout .local-swagger/localhost.key -out .local-swagger/localhost.crt
+Get-NetTCPConnection -LocalPort 8443 -State Listen -ErrorAction SilentlyContinue
+.\.venv-pg\Scripts\python.exe -B backend/manage.py serve_swagger --settings=restoflow.settings_swagger_local --cert .local-swagger/localhost.crt --key .local-swagger/localhost.key
+```
+
+Сервер занимает только `127.0.0.1:8443`. Для браузера нужен доверенный сертификат `localhost`. Добавление созданного сертификата в доверенные требует отдельного согласования. После проверки адреса [https://localhost:8443/docs/](https://localhost:8443/docs/) выполните следующие шаги.
+
+1. Выполните `GET /api/auth/csrf/` и скопируйте `csrf_token` в поле `X-CSRFToken` команды `POST /api/auth/login/`. Передайте PIN строкой и `"module": "Waiter"`.
+2. Проверьте сессию через `GET /api/auth/me/`. Возьмите `id` свободного стола из `GET /api/floor/`. После входа снова получите CSRF-токен.
+3. Выполните `POST /api/orders/` с `{"table_id": 1}`, подставив найденный ID. Для поля `Idempotency-Key` используйте `(New-Guid).Guid` из PowerShell. Повторите команду с тем же UUID, токеном и телом, чтобы получить ту же квитанцию.
+
+Остановите локальный сервер через Ctrl+C. Файлы `.local-swagger/`, включая закрытый ключ, исключены из Git.
 
 `migrate` создаёт схему в `restoflow`. Тесты создают и удаляют отдельную `restoflow_test` на том же локальном сервере. Первый импорт добавляет 21 категорию, 164 карточки, 186 вариантов, 42 группы, 140 модификаторов и 11 столов. Повторный запуск сопоставляет строки по уникальным ключам. При конфликте откатывается весь импорт. Цены уже в копейках. Исходные подписи `source_name` и `portion_label`, примечания, название зала и положение входа остаются в JSON как метаданные.
 

@@ -1,0 +1,100 @@
+from django.utils import timezone
+from drf_spectacular.generators import SchemaGenerator
+from jsonschema import Draft4Validator
+
+from .models import KitchenBatch, MenuVariant, OrderGuest, OrderLine, Payment, SalesOrder
+from .test_api import APIBase
+
+
+def json_schema(value):
+    if isinstance(value, list):
+        return [json_schema(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    result = {key: json_schema(item) for key, item in value.items() if key != "nullable"}
+    if value.get("nullable") and "type" in value:
+        # OpenAPI 3.0 adds null to the declared type, while enum still applies.
+        result["type"] = [value["type"], "null"]
+    return result
+
+
+class ContractTests(APIBase):
+    def assert_contract(self, schema, path, method, response):
+        responses = schema["paths"][path][method]["responses"]
+        code = str(response.status_code)
+        self.assertIn(code, responses)
+        content = responses[code].get("content")
+        if content is None:
+            self.assertEqual(response.content, b"")
+            return
+        contract = {
+            "$ref": "#/response",
+            "response": json_schema(content["application/json"]["schema"]),
+            "components": json_schema(schema["components"]),
+        }
+        Draft4Validator(contract).validate(response.json())
+
+    def test_menu_contract_accepts_priced_kitchen_and_overlapping_empty_shapes(self):
+        schema = SchemaGenerator().get_schema(public=True)
+        self.assertEqual(schema["openapi"], "3.0.3")
+        waiter = self.login("WAITER")
+        kitchen = self.login("COOK")
+        finance = self.get(waiter, "/api/menu/")
+        safe = self.get(kitchen, "/api/menu/")
+        for response in (finance, safe):
+            self.assertEqual(response.status_code, 200)
+            self.assert_contract(schema, "/api/menu/", "get", response)
+        self.assertIn("price_minor", finance.json()[0]["items"][0]["variants"][0])
+        self.assertNotIn("price_minor", safe.json()[0]["items"][0]["variants"][0])
+        MenuVariant.objects.filter(pk=self.variant.pk).update(archived_at=timezone.now())
+        empty_variants = self.get(kitchen, "/api/menu/")
+        self.assertEqual(empty_variants.json()[0]["items"][0]["variants"], [])
+        self.assert_contract(schema, "/api/menu/", "get", empty_variants)
+
+    def test_command_error_floor_and_session_responses_match_schema(self):
+        schema = SchemaGenerator().get_schema(public=True)
+        waiter = self.login("WAITER")
+        free = self.get(waiter, "/api/floor/")
+        self.assertIsNone(free.json()[0]["order"])
+        self.assert_contract(schema, "/api/floor/", "get", free)
+        body = {"table_id": self.table.pk}
+        opened = self.post(waiter, "/api/orders/", body)
+        conflict = self.post(waiter, "/api/orders/", body)
+        invalid = self.post(waiter, "/api/orders/", {"table_id": True})
+        for expected, response in ((201, opened), (409, conflict), (400, invalid)):
+            self.assertEqual(response.status_code, expected)
+            self.assert_contract(schema, "/api/orders/", "post", response)
+        self.assert_contract(schema, "/api/floor/", "get", self.get(waiter, "/api/floor/"))
+        me = self.get(waiter, "/api/auth/me/")
+        self.assert_contract(schema, "/api/auth/me/", "get", me)
+        logout = self.post(waiter, "/api/auth/logout/", {})
+        self.assertEqual(logout.status_code, 204)
+        self.assert_contract(schema, "/api/auth/logout/", "post", logout)
+        self.assert_contract(schema, "/api/auth/me/", "get", self.get(waiter, "/api/auth/me/"))
+
+    def test_paid_and_zero_sales_match_contract(self):
+        schema = SchemaGenerator().get_schema(public=True)
+        waiter = self.login("WAITER")
+        for total in (0, 1200):
+            with self.subTest(total=total):
+                moment = timezone.now()
+                order = SalesOrder.objects.create(
+                    channel="DINE_IN", table=self.table, responsible=self.waiter,
+                    responsible_name=self.waiter.display_name, created_by=self.waiter, state="CLOSED",
+                    bill_requested_at=moment, closed_at=moment, closed_total_minor=total,
+                )
+                OrderGuest.objects.create(order=order, guest_no=1)
+                KitchenBatch.objects.create(order=order, batch_no=1, sent_by=self.waiter, sent_at=moment)
+                OrderLine.objects.create(
+                    order=order, line_no=1, guest_no=1, batch_no=1, variant=self.variant,
+                    item_name=self.item.name, variant_name=self.variant.name, base_price_minor=total,
+                    quantity=1, state="SERVED", course_released_at=moment, ready_at=moment, served_at=moment,
+                )
+                if total:
+                    Payment.objects.create(order=order, amount_minor=total, method="CASHLESS", cash_minor=0,
+                                           card_minor=total, cash_received_minor=0, received_by=self.waiter)
+                response = self.get(waiter, f"/api/orders/{order.pk}/sale/")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["payment"] is None, total == 0)
+                self.assertEqual(response.json()["subtotal_minor"], total)
+                self.assert_contract(schema, "/api/orders/{order_id}/sale/", "get", response)

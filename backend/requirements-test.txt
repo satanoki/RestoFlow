@@ -1,0 +1,3 @@
+-r requirements-postgres.txt
+coverage==7.18.0
+jsonschema==4.26.0

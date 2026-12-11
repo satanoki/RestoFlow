@@ -48,6 +48,10 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "RestoFlow API",
     "VERSION": "1.0",
     "OAS_VERSION": "3.0.3",
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "restaurant.api_schema.response_projections",
+    ],
     "SERVE_AUTHENTICATION": [],
     "SWAGGER_UI_DIST": "SIDECAR",
     "SWAGGER_UI_FAVICON_HREF": "SIDECAR",

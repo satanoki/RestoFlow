@@ -1,0 +1,132 @@
+from uuid import uuid4
+
+from rest_framework.test import APIClient
+
+from .models import (
+    AuditEvent, DiningTable, Employee, IdempotentCommand, ItemModifier, MenuItem, MenuVariant, OrderLine,
+    Payment, SalesOrder,
+)
+from .test_api import APIBase
+
+
+class APIBoundaryTests(APIBase):
+    def test_write_needs_a_current_session_and_csrf(self):
+        body = {"table_id": self.table.pk}
+        anonymous = APIClient(enforce_csrf_checks=True)
+        self.assertEqual(self.post(anonymous, "/api/orders/", body).status_code, 401)
+        waiter = self.login("WAITER")
+        denied = waiter.post("/api/orders/", body, format="json", secure=True, HTTP_IDEMPOTENCY_KEY=str(uuid4()))
+        self.assertEqual(denied.status_code, 403)
+        Employee.objects.filter(pk=self.waiter.pk).update(is_active=False)
+        self.assertEqual(self.post(waiter, "/api/orders/", body).status_code, 401)
+        self.assertFalse(SalesOrder.objects.exists())
+        self.assertFalse(AuditEvent.objects.exists())
+        self.assertFalse(IdempotentCommand.objects.exists())
+
+    def test_strict_line_input_and_variants(self):
+        waiter = self.login("WAITER")
+        order = self.successful(waiter, "/api/orders/", {"table_id": self.table.pk}, status=201)
+        path = f"/api/orders/{order['order_id']}/lines/"
+        parameters = {
+            "version": order["version"], "variant_id": self.variant.pk, "quantity": 1,
+            "modifiers": [{"id": self.modifier.pk, "quantity": 1}],
+        }
+        cases = (
+            ({"quantity": True}, 400), ({"quantity": "1"}, 400), ({"quantity": 2**31}, 400),
+            ({"course_no": 4}, 400), ({"version": "1"}, 400), ({"version": 2}, 409),
+            ({"variant_id": self.variant.pk + 100}, 404), ({"guest_no": 2}, 400),
+            ({"modifiers": parameters["modifiers"] * 2}, 400), ({"price_minor": 1}, 400),
+        )
+        for change, expected in cases:
+            with self.subTest(change=change):
+                self.assertEqual(self.post(waiter, path, parameters | change).status_code, expected)
+        self.assertFalse(OrderLine.objects.exists())
+        self.assertEqual(SalesOrder.objects.get(pk=order["order_id"]).version, order["version"])
+        self.assertEqual(AuditEvent.objects.count(), 1)
+
+    def test_catalog_price_changes_keep_snapshots_and_stock_is_rechecked_at_send(self):
+        waiter = self.login("WAITER")
+        order = self.successful(waiter, "/api/orders/", {"table_id": self.table.pk}, status=201)
+        root = f"/api/orders/{order['order_id']}/"
+        request = {"variant_id": self.variant.pk, "quantity": 1,
+                   "modifiers": [{"id": self.modifier.pk, "quantity": 1}]}
+        old = self.successful(waiter, root + "lines/", request | {"version": order["version"]}, status=201)
+        MenuVariant.objects.filter(pk=self.variant.pk).update(price_minor=1600)
+        ItemModifier.objects.filter(pk=self.modifier.pk).update(extra_minor=300)
+        new = self.successful(waiter, root + "lines/", request | {"version": old["version"]}, status=201)
+        numbers = [old["line_no"], new["line_no"]]
+        self.assertNotEqual(*numbers)
+        send = {"version": new["version"], "line_nos": numbers}
+        for model, pk in ((MenuItem, self.item.pk), (MenuVariant, self.variant.pk), (ItemModifier, self.modifier.pk)):
+            with self.subTest(model=model.__name__):
+                model.objects.filter(pk=pk).update(is_available=False)
+                self.assertEqual(self.post(waiter, root + "batches/", send).status_code, 409)
+                model.objects.filter(pk=pk).update(is_available=True)
+        self.successful(waiter, root + "batches/", send, status=201)
+        body = self.get(waiter, root).json()
+        self.assertEqual([line["base_price_minor"] for line in body["lines"]], [1000, 1600])
+        self.assertEqual([line["line_total_minor"] for line in body["lines"]], [1200, 1900])
+        self.assertEqual(body["total_minor"], 3100)
+
+    def test_cross_order_line_and_premature_payment_are_rejected(self):
+        waiter = self.login("WAITER")
+        kitchen = self.login("COOK")
+        first = self.successful(waiter, "/api/orders/", {"table_id": self.table.pk}, status=201)
+        second_table = DiningTable.objects.create(label="2", grid_col=1, grid_row=0)
+        second = self.successful(waiter, "/api/orders/", {"table_id": second_table.pk}, status=201)
+        first_path = f"/api/orders/{first['order_id']}/"
+        second_path = f"/api/orders/{second['order_id']}/"
+        line = self.successful(waiter, first_path + "lines/", {
+            "version": first["version"], "variant_id": self.variant.pk, "quantity": 1,
+            "modifiers": [{"id": self.modifier.pk, "quantity": 1}],
+        }, status=201)
+        line_no = line["line_no"]
+        invalid_batch = self.post(waiter, second_path + "batches/", {"version": second["version"], "line_nos": [line_no]})
+        self.assertEqual(invalid_batch.status_code, 409)
+        self.assertEqual(self.post(kitchen, second_path + f"lines/{line_no}/ready/",
+                                   {"version": second["version"]}).status_code, 404)
+        self.assertEqual(self.post(waiter, first_path + f"lines/{line_no}/serve/",
+                                   {"version": line["version"], "target_state": "SERVED"}).status_code, 409)
+        batch = self.successful(waiter, first_path + "batches/",
+                                {"version": line["version"], "line_nos": [line_no]}, status=201)
+        bill = self.successful(waiter, first_path + "bill/", {"version": batch["version"]})
+        response = self.post(waiter, first_path + "payment/", {
+            "version": bill["version"], "method": "MIXED", "expected_total_minor": 1200,
+            "cash_minor": 500, "card_minor": 700, "cash_received_minor": 500,
+        })
+        self.assertEqual(response.status_code, 409)
+        self.assertFalse(Payment.objects.exists())
+        self.assertEqual(SalesOrder.objects.get(pk=first["order_id"]).version, bill["version"])
+
+    def test_kitchen_endpoints_omit_financial_fields_recursively(self):
+        waiter = self.login("WAITER")
+        cook = self.login("COOK")
+        admin_kitchen = self.login("ADMIN", "Kitchen")
+        order = self.successful(waiter, "/api/orders/", {"table_id": self.table.pk}, status=201)
+        root = f"/api/orders/{order['order_id']}/"
+        line = self.successful(waiter, root + "lines/", {
+            "version": order["version"], "variant_id": self.variant.pk, "quantity": 1,
+            "modifiers": [{"id": self.modifier.pk, "quantity": 1}],
+        }, status=201)
+        batch = self.successful(waiter, root + "batches/",
+                                {"version": line["version"], "line_nos": [line["line_no"]]}, status=201)
+        for kitchen in (cook, admin_kitchen):
+            for path in ("/api/auth/me/", "/api/auth/csrf/", "/api/menu/", "/api/kitchen/batches/"):
+                response = self.get(kitchen, path)
+                self.assertEqual(response.status_code, 200)
+                self.assert_no_finance(response.json())
+            for path in (root, root + "bill/", root + "sale/", "/api/floor/"):
+                self.assertEqual(self.get(kitchen, path).status_code, 403)
+        path = root + f"lines/{line['line_no']}/ready/"
+        ready = self.successful(cook, path, {"version": batch["version"]})
+        self.assert_no_finance(ready)
+        self.assertEqual(ready["state"], "READY")
+
+    def assert_no_finance(self, payload):
+        if isinstance(payload, list):
+            for item in payload:
+                self.assert_no_finance(item)
+        elif isinstance(payload, dict):
+            for key, value in payload.items():
+                self.assertNotRegex(key, r"price|minor|payment|discount|total|cash|card|change")
+                self.assert_no_finance(value)
