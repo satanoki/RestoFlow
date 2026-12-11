@@ -1,2 +1,4 @@
 -r requirements.txt
 psycopg[binary]==3.3.10
+drf-spectacular==0.30.0
+drf-spectacular-sidecar==2026.10.1

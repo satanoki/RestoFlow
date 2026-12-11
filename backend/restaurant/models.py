@@ -364,3 +364,12 @@ class IdempotentCommand(models.Model):
             models.CheckConstraint(condition=Q(status_code__gte=200, status_code__lt=300), name="command_success_status"),
             models.CheckConstraint(condition=Q(request_hash__regex=r"^[0-9a-f]{64}$"), name="command_request_hash_hex"),
         ]
+
+
+class PinAttemptBucket(models.Model):
+    key = models.CharField(max_length=64, primary_key=True)
+    attempts = models.PositiveIntegerField()
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        db_table = "pin_attempt_bucket"

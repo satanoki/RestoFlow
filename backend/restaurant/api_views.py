@@ -1,0 +1,303 @@
+from uuid import UUID
+
+from django.contrib.auth import authenticate, login, logout
+from django.db import transaction
+from django.middleware.csrf import get_token
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
+from rest_framework.exceptions import NotFound, ParseError, ValidationError
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from . import api_serializers as s, dal, order_queries as queries, order_service as services
+from .access import HISTORY, KITCHEN_WORK, ORDER_WORK, require_context
+from .api_errors import Conflict, LoginFailed, PinLoginReporterFilter
+from .models import OrderLine, SalesOrder
+
+
+CSRF = OpenApiParameter("X-CSRFToken", OpenApiTypes.STR, OpenApiParameter.HEADER, required=True,
+                        description="Токен из GET /api/auth/csrf/. После входа получите новый токен.")
+UUID_HEADER = OpenApiParameter("Idempotency-Key", OpenApiTypes.UUID, OpenApiParameter.HEADER, required=True,
+                              description="UUID изменяющей команды. При сетевом повторе сохраните UUID и тело.")
+RETRY_AFTER = OpenApiParameter("Retry-After", OpenApiTypes.INT, OpenApiParameter.HEADER,
+                               response=[429], description="Оставшееся время в секундах.")
+READ_ERRORS = {401: s.ErrorResponse, 403: s.ErrorResponse, 404: s.ErrorResponse}
+WRITE_ERRORS = {**READ_ERRORS, 400: s.ErrorResponse, 409: s.ErrorResponse, 415: s.ErrorResponse}
+
+
+def command_schema(request, response, description, *, status_code=200):
+    return extend_schema(request=request, responses={status_code: response, **WRITE_ERRORS},
+                         parameters=[CSRF, UUID_HEADER], description=description)
+
+
+def employee_data(request):
+    return {"id": request.user.pk, "display_name": request.user.display_name, "role": request.user.role,
+            "module": request.session["work_module"]}
+
+
+class CsrfView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(responses={200: s.CsrfResponse}, description="Получить CSRF-токен перед изменяющим запросом.")
+    @method_decorator(never_cache)
+    def get(self, request):
+        return Response({"csrf_token": get_token(request)})
+
+
+@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(sensitive_post_parameters(), name="dispatch")
+class LoginView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @sensitive_variables()
+    def dispatch(self, request, *args, **kwargs):
+        request.exception_reporter_filter = PinLoginReporterFilter()
+        try:
+            return super().dispatch(request, *args, **kwargs)
+        except Exception as error:
+            # Keep the error type and stack without logging a message that may embed credentials.
+            failure = RuntimeError(f"Unexpected PIN login failure ({type(error).__name__}).")
+            failure = failure.with_traceback(error.__traceback__)
+        raise failure
+
+    @extend_schema(
+        parameters=[CSRF, RETRY_AFTER], request=s.LoginInput,
+        responses={200: s.EmployeeResponse, 400: s.ErrorResponse, 401: s.ErrorResponse, 403: s.ErrorResponse,
+                   415: s.ErrorResponse, 429: s.ErrorResponse, 503: s.ErrorResponse},
+        description="Войти по персональному PIN в разрешённый рабочий модуль. Вход меняет ID сессии и CSRF-токен.",
+    )
+    @method_decorator(never_cache)
+    @sensitive_variables()
+    def post(self, request):
+        try:
+            data = s.LoginInput(data=request.data)
+        except ParseError:
+            raise ParseError("Некорректный JSON запроса входа.") from None
+        if not data.is_valid():
+            raise ValidationError({"login": "Проверьте PIN и рабочий модуль."})
+        # Django redacts password in user_login_failed credentials.
+        employee = authenticate(request._request, password=data.validated_data["pin"],
+                                module=data.validated_data["module"])
+        if employee is None:
+            raise LoginFailed()
+        logout(request._request)
+        login(request._request, employee)
+        request.session["auth_version"] = employee.auth_version
+        request.session["work_module"] = data.validated_data["module"]
+        request.user = employee
+        return Response(employee_data(request))
+
+
+class MeView(APIView):
+    @extend_schema(responses={200: s.EmployeeResponse, 401: s.ErrorResponse},
+                   description="Текущий сотрудник и рабочий модуль.")
+    @method_decorator(never_cache)
+    def get(self, request):
+        return Response(employee_data(request))
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class LogoutView(APIView):
+    @extend_schema(parameters=[CSRF], request=None, responses={204: None, 401: s.ErrorResponse, 403: s.ErrorResponse},
+                   description="Завершить текущую сессию.")
+    def post(self, request):
+        logout(request._request)
+        return Response(status=204)
+
+
+class MenuView(APIView):
+    @extend_schema(
+        responses={200: PolymorphicProxySerializer(
+            component_name="CatalogCategory", serializers=[s.MenuCategory, s.KitchenCategory],
+            resource_type_field_name=None, many=True,
+        ), **READ_ERRORS}, description="Каталог с доступностью. В Kitchen цены и доплаты исключены.",
+    )
+    def get(self, request):
+        serializer = s.KitchenCategory if request.session["work_module"] == "Kitchen" else s.MenuCategory
+        return Response(serializer(dal.catalog(), many=True).data)
+
+
+class FloorView(APIView):
+    @extend_schema(
+        responses={200: s.FloorResponse(many=True), 400: s.ErrorResponse, **READ_ERRORS},
+        parameters=[OpenApiParameter("mine", OpenApiTypes.BOOL, description="Фильтр «Мои столы» официанта.")],
+        description="Карта зала. Официант в POS/Waiter, администратор в POS.",
+    )
+    def get(self, request):
+        require_context(request, ORDER_WORK)
+        value = request.query_params.get("mine", "false")
+        if value not in {"true", "false"}:
+            raise ValidationError({"mine": "Ожидается true или false."})
+        return Response(s.FloorResponse(queries.floor_data(request.user, value == "true"), many=True).data)
+
+
+class OrderView(APIView):
+    @extend_schema(responses={200: s.OrderResponse, **READ_ERRORS},
+                   description="Открытые заказы в POS/Waiter; закрытые и отменённые — по правам истории.")
+    @transaction.atomic
+    def get(self, request, order_id):
+        require_context(request, ORDER_WORK | HISTORY)
+        order = queries.get_order(order_id, locked=True)
+        require_context(request, ORDER_WORK if order.state == SalesOrder.State.OPEN else HISTORY)
+        queries.require_order_scope(order, request.user, request.session["work_module"])
+        return Response(s.OrderResponse(queries.order_details(order)).data)
+
+
+class KitchenView(APIView):
+    @extend_schema(responses={200: s.KitchenBatchResponse(many=True), **READ_ERRORS},
+                   description="Активные партии повару и администратору в Kitchen, без финансов.")
+    def get(self, request):
+        require_context(request, KITCHEN_WORK)
+        return Response(s.KitchenBatchResponse(queries.kitchen_data(), many=True).data)
+
+
+class SaleView(APIView):
+    @extend_schema(responses={200: s.SaleResponse, **READ_ERRORS},
+                   description="Закрытая продажа. Администратор в Office, официант для своего заказа в POS/Waiter.")
+    def get(self, request, order_id):
+        require_context(request, HISTORY)
+        order = queries.get_order(order_id)
+        queries.require_order_scope(order, request.user, request.session["work_module"])
+        return Response(s.SaleResponse(queries.sale_data(order)).data)
+
+
+class CommandView(APIView):
+    roles = ORDER_WORK
+    input_serializer = s.VersionInput
+    success_status = 200
+    operation = ""
+
+    def run(self, request, target, action):
+        require_context(request, self.roles)
+        header = request.headers.get("Idempotency-Key", "")
+        try:
+            key = UUID(header)
+            if str(key) != header.lower():
+                raise ValueError
+        except ValueError as error:
+            raise ValidationError({"idempotency_key": "Укажите UUID в заголовке Idempotency-Key."}) from error
+        incoming = self.input_serializer(data=request.data)
+        incoming.is_valid(raise_exception=True)
+        payload = incoming.validated_data
+        status, receipt = services.execute(
+            request.user, self.operation, key, target, payload,
+            lambda: action(request.session["work_module"], payload), self.success_status,
+        )
+        return Response(receipt, status=status)
+
+
+class OpenTableView(CommandView):
+    input_serializer = s.OpenTableInput
+    success_status = 201
+    operation = "open_table"
+
+    @command_schema(s.OpenTableInput, s.OpenResponse, "Открыть стол. Официант назначается сам, администратор "
+                    "в POS указывает действующего официанта.", status_code=201)
+    def post(self, request):
+        return self.run(request, {}, lambda module, data: services.open_table(request.user, **data))
+
+
+class AddLineView(CommandView):
+    input_serializer = s.AddLineInput
+    success_status = 201
+    operation = "add_line"
+
+    @command_schema(s.AddLineInput, s.AddLineResponse, "Добавить блюдо в POS/Waiter по серверным ценам.")
+    def post(self, request, order_id):
+        return self.run(request, {"order_id": order_id},
+                        lambda module, data: services.add_line(order_id, module=module, **data))
+
+
+class SendBatchView(CommandView):
+    input_serializer = s.SendBatchInput
+    success_status = 201
+    operation = "send_batch"
+
+    @command_schema(s.SendBatchInput, s.BatchResponse, "Отправить выбранные черновики в POS/Waiter.", status_code=201)
+    def post(self, request, order_id):
+        return self.run(request, {"order_id": order_id},
+                        lambda module, data: services.send_batch(request.user, order_id, module=module, **data))
+
+
+class CourseView(CommandView):
+    operation = "release_course"
+
+    @command_schema(s.VersionInput, s.CourseResponse, "Выпустить ожидающий курс 1–3 в POS/Waiter.")
+    def post(self, request, order_id, course_no):
+        if not 1 <= course_no <= 3:
+            raise NotFound("Курс не найден.")
+        return self.run(request, {"order_id": order_id, "course_no": course_no},
+                        lambda module, data: services.release_course(order_id, course_no=course_no,
+                                                                     module=module, **data))
+
+
+class ReadyView(CommandView):
+    roles = KITCHEN_WORK
+    operation = "ready"
+
+    @command_schema(s.VersionInput, s.TransitionResponse, "Отметить готовность всей строки после выпуска курса. Kitchen.")
+    def post(self, request, order_id, line_no):
+        return self.run(request, {"order_id": order_id, "line_no": line_no},
+                        lambda module, data: services.change_line(order_id, data["version"], module, line_no,
+                                                                  OrderLine.State.READY, OrderLine.State.QUEUED))
+
+
+class ServeView(CommandView):
+    input_serializer = s.ServeInput
+    operation = "serve"
+
+    @command_schema(s.ServeInput, s.TransitionResponse, "Подать готовую строку или исправить подачу в POS/Waiter.")
+    def post(self, request, order_id, line_no):
+        def action(module, data):
+            target = data["target_state"]
+            expected = OrderLine.State.READY if target == OrderLine.State.SERVED else OrderLine.State.SERVED
+            return services.change_line(order_id, data["version"], module, line_no, target, expected)
+
+        return self.run(request, {"order_id": order_id, "line_no": line_no}, action)
+
+
+class BillView(CommandView):
+    operation = "request_bill"
+
+    @extend_schema(responses={200: s.BillResponse, 409: s.ErrorResponse, **READ_ERRORS},
+                   description="Актуальный общий пречек без внутренних полей. POS/Waiter.")
+    @transaction.atomic
+    def get(self, request, order_id):
+        require_context(request, ORDER_WORK)
+        order = queries.get_order(order_id, locked=True)
+        queries.require_order_scope(order, request.user, request.session["work_module"])
+        if order.state != SalesOrder.State.OPEN or order.bill_requested_at is None:
+            raise Conflict("У заказа нет активного пречека.")
+        return Response(s.BillResponse(queries.bill_data(order)).data)
+
+    @command_schema(s.VersionInput, s.BillCommandResponse, "Запросить общий счёт в POS/Waiter, без черновиков.")
+    def post(self, request, order_id):
+        return self.run(request, {"order_id": order_id},
+                        lambda module, data: services.set_bill(order_id, module=module, request=True, **data))
+
+
+class CancelBillView(CommandView):
+    operation = "cancel_bill"
+
+    @command_schema(s.VersionInput, s.CommandResponse, "Отменить действующий пречек в POS/Waiter.")
+    def post(self, request, order_id):
+        return self.run(request, {"order_id": order_id},
+                        lambda module, data: services.set_bill(order_id, module=module, request=False, **data))
+
+
+class PaymentView(CommandView):
+    input_serializer = s.PaymentInput
+    operation = "close"
+
+    @command_schema(s.PaymentInput, s.CloseResponse,
+                    "Проверить итог в копейках, принять оплату и закрыть заказ в POS/Waiter.")
+    def post(self, request, order_id):
+        return self.run(request, {"order_id": order_id},
+                        lambda module, data: services.close_order(request.user, order_id, module=module, **data))

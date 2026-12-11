@@ -30,7 +30,7 @@ RestoFlow — учебное веб-приложение для автомати
 | Хранение | SQLite, Django ORM | PostgreSQL 16 (проверена 16.16), Psycopg 3.3.10, Django ORM. Целевые миграции, DAL и импорт справочников проверены в S1-05. |
 | Развёртывание | Локальный запуск Django и Vite Preview из Windows CMD | Docker Compose, сервисы `frontend`, `backend` и `database`, единый HTTPS-вход и отдельный том PostgreSQL. |
 
-Проверенные дополнительные инструменты для целевого проекта: drf-spectacular 0.30.0, Coverage.py 7.18.0, Ruff 0.17.6, Bandit 1.9.4 и pip-audit 2.10.1. Они установлены и запускаются в отдельном проверочном окружении; в зависимости приложения пока не включены. Переход на целевой стек предстоит после согласования.
+Целевой API использует drf-spectacular 0.30.0 и drf-spectacular-sidecar 2026.10.1. Coverage.py, Ruff, Bandit и pip-audit проверены отдельно как инструменты следующих этапов.
 
 ## Проектная документация
 
@@ -80,7 +80,7 @@ npm.cmd --prefix frontend run build
 
 ## Целевая PostgreSQL для разработки (S1-05)
 
-`restoflow.settings_postgres` запускает целевое приложение `restaurant` со своей схемой миграций. Рабочий MVP по-прежнему запускается через `setup.bat` и `start.bat` со своим приложением `pos`, окружением `.venv` и SQLite. Перенос заказов и сотрудников из SQLite в целевую БД этой задачей не предусмотрен. Целевые API и PIN-вход относятся к S1-06.
+`restoflow.settings_postgres` запускает приложение `restaurant` с целевой схемой и API. Рабочий MVP по-прежнему запускается через `setup.bat` и `start.bat` со своим приложением `pos`, окружением `.venv` и SQLite. Заказы и сотрудники MVP остаются в SQLite. Последняя подтверждённая точка Git перед S1-06 — `85ce5b5` в `develop`.
 
 Выполняйте команды в **VS Code → PowerShell** из корня репозитория. Нужны Python 3.13.17 и запущенный Docker Desktop. При необходимости подставьте путь к установленному Python 3.13.17. Активация окружений не нужна.
 
@@ -91,8 +91,9 @@ if (-not (Test-Path .env.postgres)) {
     .\.venv-pg\Scripts\python.exe -c "from pathlib import Path; from secrets import token_hex; Path('.env.postgres').write_text('RESTOFLOW_PG_PASSWORD='+token_hex(24)+'\nRESTOFLOW_DJANGO_SECRET_KEY='+token_hex(32)+'\n', encoding='ascii')"
 }
 Get-Content .env.postgres | ForEach-Object {
-    $key, $value = $_ -split '=', 2
-    [Environment]::SetEnvironmentVariable($key, $value, 'Process')
+    if ($_ -match '^([A-Z_]+)=(.*)$') {
+        [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
+    }
 }
 $env:DJANGO_SETTINGS_MODULE = 'restoflow.settings_postgres'
 ```
@@ -118,3 +119,38 @@ docker compose --env-file .env.postgres -p restoflow -f compose.postgres.yml up 
 - Составные PK объявлены через Django 5.2 `CompositePrimaryKey`. Обратимая миграция `0002_composite_foreign_keys` создаёт три физических FK для гостя, партии и строки модификатора. Пустой номер гостя или партии допустим согласно ERD. [Миграции](backend/restaurant/migrations/)
 - DAL работает с локальными номерами в пределах заказа и ищет квитанции по сотруднику, операции и UUID. Блокировки берутся внутри транзакции вызывающего сервиса. В PostgreSQL проверяются однотабличные ограничения и связи. Сопоставление оплаты с итогом заказа, проверка времени партии и переходы состояний требуют транзакционных сервисов. [DAL](backend/restaurant/dal.py) · [Правила транзакций](docs/database/transactions.md)
 - Физические уточнения к логической ERD. Поля `pin_lookup` и `request_hash` имеют тип `varchar(64)` с проверкой на ровно 64 шестнадцатеричных символа в нижнем регистре. Базовая модель Django добавляет служебное поле `last_login`. Денежные поля хранятся как `bigint`, сумма частей платежа проверяется с приведением к `numeric` для защиты от переполнения. [Модели](backend/restaurant/models.py) · [ERD](docs/database/erd.md)
+
+## Целевой API и OpenAPI (S1-06)
+
+Профиль PostgreSQL требует HTTPS и использует защищённые cookies. Для работы через доверенный TLS-прокси привяжите сервер Django к loopback, настройте прокси на перезапись `X-Forwarded-Proto` и задайте `RESTOFLOW_TLS_PROXY=1`. При передаче адреса клиента прокси должен установить `X-Forwarded-For` по адресу соединения. Добавьте адрес непосредственного прокси в `RESTOFLOW_TRUSTED_PIN_PROXIES` и имя HTTPS-хоста в `DJANGO_ALLOWED_HOSTS`. Без списка доверенных прокси лимит использует адрес непосредственного соединения. Публичный доступ к PIN-входу не предусмотрен.
+
+Для PIN-входа задайте два разных случайных значения длиной от 32 байт в `RESTOFLOW_PIN_LOOKUP_KEY` и `RESTOFLOW_PIN_VERIFY_KEY` через менеджер секретов или локальный игнорируемый `.env.postgres`. Сохраняйте ключи между запусками с той же базой. Например, после создания `.env.postgres` один раз выполните из корня проекта в **VS Code → PowerShell** и затем загрузите переменные командой `Get-Content` из предыдущего раздела.
+
+```powershell
+@'
+from pathlib import Path
+from secrets import token_hex
+
+path = Path(".env.postgres")
+names = {line.partition("=")[0] for line in path.read_text(encoding="ascii").splitlines()}
+keys = ("RESTOFLOW_PIN_LOOKUP_KEY", "RESTOFLOW_PIN_VERIFY_KEY")
+missing = [key for key in keys if key not in names]
+if missing:
+    with path.open("a", encoding="ascii") as output:
+        output.write("\n" + "\n".join(f"{key}={token_hex(32)}" for key in missing) + "\n")
+'@ | .\.venv-pg\Scripts\python.exe -
+```
+
+Для локальной демонстрации в целевом профиле выполните `.\.venv-pg\Scripts\python.exe backend/manage.py seed_demo_employees`. Команда запросит три разных четырёхзначных PIN скрытым вводом. Она сопоставляет уже созданные демоаккаунты и завершает импорт при конфликте, сохраняя исходные записи. PIN не нужно сохранять в `.env.postgres`. На стороне сервера ищется HMAC-индекс, проверка выполняется хешером Django над отдельно преобразованным PIN.
+
+Миграция `0003_pin_attempt_bucket` добавляет инфраструктурную таблицу `pin_attempt_bucket` с ключом, счётчиком и временем окончания окна. PostgreSQL обновляет счётчик атомарно. Лимит составляет 20 попыток в минуту на источник с учётом общего IP и 60 в минуту на весь сервис. При исчерпании возвращаются `429` и `Retry-After`. Срок ограничения связан с окном, учётная запись не блокируется. Таблица не хранит PIN, ID сотрудников или открытые IP-адреса и не входит в предметную ERD.
+
+На HTTPS-адресе Swagger UI доступен по `/docs/`, схема OpenAPI **3.0.3** по `/api/schema/`. Ресурсы Swagger раздаются локально. Получите CSRF-токен из `GET /api/auth/csrf/` и передайте его в `X-CSRFToken` при входе и изменяющих запросах. После входа токен обновляется. Браузер передаёт сессионную cookie автоматически. Изменяющие команды заказа требуют `Idempotency-Key` с UUID и, после открытия стола, текущую `version`. При сетевом повторе сохраните UUID и тело команды.
+
+Вертикаль включает карту зала, меню, открытие стола, добавление и отправку блюд, выпуск курса, готовность, подачу, общий пречек, оплату и чтение продажи. Кухонные ответы исключают финансовые поля. Схему и тесты проверяйте из корня в той же PowerShell-сессии с целевым профилем.
+
+```powershell
+.\.venv-pg\Scripts\python.exe -m pip check
+.\.venv-pg\Scripts\python.exe backend/manage.py spectacular --validate --fail-on-warn --file NUL
+.\.venv-pg\Scripts\python.exe backend/manage.py test restaurant --verbosity 2
+```

@@ -1,1 +1,51 @@
-urlpatterns = []
+from importlib.resources import files
+
+from django.http import FileResponse, Http404
+from django.urls import path
+from django.views.decorators.http import require_safe
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+
+from restaurant import api_views as api
+
+
+SWAGGER_ASSETS = {
+    "swagger-ui.css": "text/css",
+    "swagger-ui-bundle.js": "text/javascript",
+    "swagger-ui-standalone-preset.js": "text/javascript",
+    "favicon-32x32.png": "image/png",
+}
+
+
+@require_safe
+def swagger_asset(request, filename):
+    if filename not in SWAGGER_ASSETS:
+        raise Http404
+    directory = files("drf_spectacular_sidecar").joinpath("static", "drf_spectacular_sidecar", "swagger-ui-dist")
+    response = FileResponse(directory.joinpath(filename).open("rb"), content_type=SWAGGER_ASSETS[filename])
+    response["Cache-Control"] = "public, max-age=3600"
+    return response
+
+
+urlpatterns = [
+    path("api/schema/", SpectacularAPIView.as_view(), name="api-schema"),
+    path("docs/", SpectacularSwaggerView.as_view(url_name="api-schema"), name="api-docs"),
+    path("static/drf_spectacular_sidecar/swagger-ui-dist/<str:filename>", swagger_asset, name="swagger-asset"),
+    path("api/auth/csrf/", api.CsrfView.as_view(), name="api-csrf"),
+    path("api/auth/login/", api.LoginView.as_view(), name="api-login"),
+    path("api/auth/logout/", api.LogoutView.as_view(), name="api-logout"),
+    path("api/auth/me/", api.MeView.as_view(), name="api-me"),
+    path("api/menu/", api.MenuView.as_view(), name="api-menu"),
+    path("api/floor/", api.FloorView.as_view(), name="api-floor"),
+    path("api/orders/", api.OpenTableView.as_view(), name="api-open-table"),
+    path("api/orders/<int:order_id>/", api.OrderView.as_view(), name="api-order"),
+    path("api/orders/<int:order_id>/lines/", api.AddLineView.as_view(), name="api-add-line"),
+    path("api/orders/<int:order_id>/batches/", api.SendBatchView.as_view(), name="api-send-batch"),
+    path("api/orders/<int:order_id>/courses/<int:course_no>/release/", api.CourseView.as_view(), name="api-course"),
+    path("api/orders/<int:order_id>/lines/<int:line_no>/ready/", api.ReadyView.as_view(), name="api-ready"),
+    path("api/orders/<int:order_id>/lines/<int:line_no>/serve/", api.ServeView.as_view(), name="api-serve"),
+    path("api/orders/<int:order_id>/bill/", api.BillView.as_view(), name="api-bill"),
+    path("api/orders/<int:order_id>/bill/cancel/", api.CancelBillView.as_view(), name="api-cancel-bill"),
+    path("api/orders/<int:order_id>/payment/", api.PaymentView.as_view(), name="api-payment"),
+    path("api/orders/<int:order_id>/sale/", api.SaleView.as_view(), name="api-sale"),
+    path("api/kitchen/batches/", api.KitchenView.as_view(), name="api-kitchen"),
+]

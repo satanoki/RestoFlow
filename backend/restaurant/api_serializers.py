@@ -1,0 +1,321 @@
+from collections.abc import Mapping
+
+from rest_framework import serializers as s
+
+from .models import OrderLine, Payment, SalesOrder
+from .order_queries import BIGINT_MAX, INT_MAX
+
+
+class StrictInput(s.Serializer):
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping):
+            unknown = data.keys() - self.fields.keys()
+            if unknown:
+                raise s.ValidationError({key: "Неизвестное поле." for key in sorted(unknown)})
+        return super().to_internal_value(data)
+
+
+class Integer(s.IntegerField):
+    def to_internal_value(self, data):
+        if type(data) is not int:
+            self.fail("invalid")
+        return super().to_internal_value(data)
+
+
+class Pin(s.RegexField):
+    def to_internal_value(self, data):
+        if not isinstance(data, str):
+            self.fail("invalid")
+        return super().to_internal_value(data)
+
+
+class LoginInput(StrictInput):
+    pin = Pin(r"^[0-9]{4}$", trim_whitespace=False, min_length=4, max_length=4, write_only=True,
+              style={"input_type": "password"})
+    module = s.ChoiceField(choices=("POS", "Waiter", "Kitchen", "Office"))
+
+
+class OpenTableInput(StrictInput):
+    table_id = Integer(min_value=1, max_value=BIGINT_MAX)
+    responsible_id = Integer(min_value=1, max_value=BIGINT_MAX, required=False)
+
+
+class VersionInput(StrictInput):
+    version = Integer(min_value=1, max_value=BIGINT_MAX, help_text="Ожидаемая версия открытого заказа.")
+
+
+class ModifierInput(StrictInput):
+    id = Integer(min_value=1, max_value=BIGINT_MAX)
+    quantity = Integer(min_value=1, max_value=32767)
+
+
+class AddLineInput(VersionInput):
+    variant_id = Integer(min_value=1, max_value=BIGINT_MAX)
+    guest_no = Integer(min_value=1, max_value=INT_MAX, default=1, allow_null=True,
+                       help_text="Номер гостя. null обозначает общее блюдо.")
+    quantity = Integer(min_value=1, max_value=INT_MAX)
+    course_no = Integer(min_value=0, max_value=3, default=0)
+    comment = s.CharField(max_length=500, default="", allow_blank=True, trim_whitespace=False)
+    modifiers = ModifierInput(many=True, default=list)
+
+    def validate_modifiers(self, modifiers):
+        if len({modifier["id"] for modifier in modifiers}) != len(modifiers):
+            raise s.ValidationError("Каждый модификатор указывается один раз.")
+        return sorted(modifiers, key=lambda modifier: modifier["id"])
+
+
+class SendBatchInput(VersionInput):
+    line_nos = s.ListField(child=Integer(min_value=1, max_value=INT_MAX), allow_empty=False)
+
+    def validate_line_nos(self, numbers):
+        if len(set(numbers)) != len(numbers):
+            raise s.ValidationError("Номера строк должны быть уникальны.")
+        return sorted(numbers)
+
+
+class ServeInput(VersionInput):
+    target_state = s.ChoiceField(choices=[OrderLine.State.SERVED, OrderLine.State.READY],
+                                 help_text="SERVED — подача, READY — исправление до расчёта.")
+
+
+class PaymentInput(VersionInput):
+    expected_total_minor = Integer(min_value=0, max_value=BIGINT_MAX)
+    method = s.ChoiceField(choices=Payment.Method.choices, allow_null=True,
+                           help_text="null для закрытия заказа с нулевым итогом.")
+    cash_minor = Integer(min_value=0, max_value=BIGINT_MAX)
+    card_minor = Integer(min_value=0, max_value=BIGINT_MAX)
+    cash_received_minor = Integer(min_value=0, max_value=BIGINT_MAX)
+
+
+class ErrorResponse(s.Serializer):
+    code = s.CharField()
+    detail = s.CharField()
+    fields = s.DictField(child=s.JSONField(), required=False)
+
+
+class CsrfResponse(s.Serializer):
+    csrf_token = s.CharField()
+
+
+class EmployeeResponse(s.Serializer):
+    id = s.IntegerField()
+    display_name = s.CharField()
+    role = s.ChoiceField(choices=("WAITER", "COOK", "ADMIN"))
+    module = s.ChoiceField(choices=("POS", "Waiter", "Kitchen", "Office"))
+
+
+class CommandResponse(s.Serializer):
+    order_id = s.IntegerField()
+    version = s.IntegerField()
+
+
+class OpenResponse(CommandResponse):
+    guest_no = s.IntegerField()
+    responsible_id = s.IntegerField()
+
+
+class AddLineResponse(CommandResponse):
+    line_no = s.IntegerField()
+
+
+class TransitionResponse(AddLineResponse):
+    state = s.ChoiceField(choices=OrderLine.State.choices)
+
+
+class BatchResponse(CommandResponse):
+    batch_no = s.IntegerField()
+    line_nos = s.ListField(child=s.IntegerField())
+
+
+class CourseResponse(CommandResponse):
+    course_no = s.IntegerField()
+    line_nos = s.ListField(child=s.IntegerField())
+
+
+class BillCommandResponse(CommandResponse):
+    total_minor = s.IntegerField()
+
+
+class CloseResponse(BillCommandResponse):
+    change_minor = s.IntegerField()
+    state = s.ChoiceField(choices=[SalesOrder.State.CLOSED])
+
+
+class TableOrderResponse(s.Serializer):
+    id = s.IntegerField()
+    version = s.IntegerField()
+    responsible_id = s.IntegerField()
+    responsible_name = s.CharField()
+    guest_count = s.IntegerField()
+    total_minor = s.IntegerField()
+    first_sent_at = s.DateTimeField(allow_null=True)
+
+
+class FloorResponse(s.Serializer):
+    id = s.IntegerField()
+    label = s.CharField()
+    grid_col = s.IntegerField()
+    grid_row = s.IntegerField()
+    status = s.ChoiceField(choices=("FREE", "TAKING_ORDER", "SENT", "BILL_REQUESTED"))
+    order = TableOrderResponse(allow_null=True)
+
+
+class KitchenOption(s.Serializer):
+    id = s.IntegerField()
+    name = s.CharField()
+    max_quantity = s.IntegerField()
+    is_available = s.BooleanField()
+
+
+class MenuOption(KitchenOption):
+    extra_minor = s.IntegerField()
+
+
+class KitchenGroup(s.Serializer):
+    id = s.IntegerField()
+    name = s.CharField()
+    min_choices = s.IntegerField()
+    max_choices = s.IntegerField()
+    options = KitchenOption(many=True)
+
+
+class MenuGroup(KitchenGroup):
+    options = MenuOption(many=True)
+
+
+class KitchenVariant(s.Serializer):
+    id = s.IntegerField()
+    name = s.CharField()
+    is_available = s.BooleanField()
+    modifier_groups = KitchenGroup(many=True)
+
+
+class MenuVariant(KitchenVariant):
+    price_minor = s.IntegerField()
+    modifier_groups = MenuGroup(many=True)
+
+
+class KitchenItem(s.Serializer):
+    id = s.IntegerField()
+    name = s.CharField()
+    is_available = s.BooleanField()
+    variants = KitchenVariant(many=True)
+
+
+class MenuItem(KitchenItem):
+    variants = MenuVariant(many=True)
+
+
+class KitchenCategory(s.Serializer):
+    id = s.IntegerField()
+    name = s.CharField()
+    sort_order = s.IntegerField()
+    items = KitchenItem(many=True)
+
+
+class MenuCategory(KitchenCategory):
+    items = MenuItem(many=True)
+
+
+class KitchenLineModifier(s.Serializer):
+    modifier_id = s.IntegerField()
+    group_name = s.CharField()
+    modifier_name = s.CharField()
+    quantity = s.IntegerField()
+
+
+class OrderLineModifier(KitchenLineModifier):
+    extra_minor = s.IntegerField()
+
+
+class KitchenLine(s.Serializer):
+    line_no = s.IntegerField()
+    item_name = s.CharField()
+    variant_name = s.CharField()
+    quantity = s.IntegerField()
+    state = s.ChoiceField(choices=OrderLine.State.choices)
+    batch_no = s.IntegerField(allow_null=True)
+    course_no = s.IntegerField()
+    comment = s.CharField(allow_blank=True)
+    course_released_at = s.DateTimeField(allow_null=True)
+    sent_at = s.DateTimeField(allow_null=True)
+    timer_minutes = s.IntegerField(allow_null=True)
+    modifiers = KitchenLineModifier(many=True)
+
+
+class OrderLineResponse(KitchenLine):
+    guest_no = s.IntegerField(allow_null=True)
+    base_price_minor = s.IntegerField()
+    line_total_minor = s.IntegerField()
+    modifiers = OrderLineModifier(many=True)
+
+
+class OrderResponse(s.Serializer):
+    id = s.IntegerField()
+    channel = s.ChoiceField(choices=SalesOrder.Channel.choices)
+    table_id = s.IntegerField(allow_null=True)
+    responsible_id = s.IntegerField(allow_null=True)
+    responsible_name = s.CharField(allow_null=True)
+    state = s.ChoiceField(choices=SalesOrder.State.choices)
+    version = s.IntegerField()
+    bill_requested_at = s.DateTimeField(allow_null=True)
+    total_minor = s.IntegerField()
+    guests = s.ListField(child=s.IntegerField())
+    lines = OrderLineResponse(many=True)
+
+
+class KitchenBatchResponse(s.Serializer):
+    order_id = s.IntegerField()
+    batch_no = s.IntegerField()
+    version = s.IntegerField()
+    table_label = s.CharField(allow_null=True)
+    channel = s.ChoiceField(choices=SalesOrder.Channel.choices)
+    responsible_name = s.CharField(allow_null=True)
+    sent_at = s.DateTimeField()
+    lines = KitchenLine(many=True)
+
+
+class BillModifier(s.Serializer):
+    group_name = s.CharField()
+    modifier_name = s.CharField()
+    quantity = s.IntegerField()
+    extra_minor = s.IntegerField()
+
+
+class BillLine(s.Serializer):
+    item_name = s.CharField()
+    variant_name = s.CharField()
+    quantity = s.IntegerField()
+    base_price_minor = s.IntegerField()
+    line_total_minor = s.IntegerField()
+    modifiers = BillModifier(many=True)
+
+
+class BillSection(s.Serializer):
+    guest_no = s.IntegerField(allow_null=True)
+    subtotal_minor = s.IntegerField()
+    lines = BillLine(many=True)
+
+
+class BillResponse(s.Serializer):
+    order_id = s.IntegerField()
+    version = s.IntegerField()
+    responsible_name = s.CharField(allow_null=True)
+    sections = BillSection(many=True)
+    subtotal_minor = s.IntegerField()
+    discount_bp = s.IntegerField()
+    total_minor = s.IntegerField()
+
+
+class RecordedPayment(s.Serializer):
+    method = s.ChoiceField(choices=Payment.Method.choices)
+    cash_minor = s.IntegerField()
+    card_minor = s.IntegerField()
+    cash_received_minor = s.IntegerField()
+    change_minor = s.IntegerField()
+    paid_at = s.DateTimeField()
+
+
+class SaleResponse(BillResponse):
+    closed_at = s.DateTimeField()
+    payment = RecordedPayment(allow_null=True)
