@@ -3,7 +3,7 @@ from hashlib import sha256
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from . import dal
 from .api_errors import Conflict
@@ -11,11 +11,25 @@ from .models import (
     AuditEvent, Employee, IdempotentCommand, KitchenBatch, LineModifier, MenuVariant,
     OrderGuest, OrderLine, Payment, SalesOrder,
 )
-from .order_queries import BIGINT_MAX, INT_MAX, bill_data, checked_minor, get_order, group_modifiers, totals
+from .order_queries import (
+    BIGINT_MAX, INT_MAX, bill_data, checked_minor, get_order, group_modifiers, require_order_channel,
+    require_order_scope, totals,
+)
+
+
+def line_audit_state(order_id, line_no):
+    line = dal.order_lines(order_id).filter(line_no=line_no).values(
+        "line_no", "guest_no", "variant_id", "quantity", "course_no", "comment", "state", "base_price_minor", "batch_no",
+    ).first()
+    if line is not None:
+        line["modifiers"] = list(dal.line_modifiers(order_id, line_no).values(
+            "modifier_id", "quantity", "extra_minor",
+        ))
+    return line
 
 
 @transaction.atomic
-def execute(actor, operation, key, target, payload, action, status_code):
+def execute(actor, module, operation, key, target, payload, action, status_code, *, authorize=None):
     encoded = json.dumps([target, payload], sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
     request_hash = sha256(encoded).hexdigest()
     dal.lock_command(actor.pk, operation, key)
@@ -23,22 +37,65 @@ def execute(actor, operation, key, target, payload, action, status_code):
         command = dal.get_receipt(actor.pk, operation, key)
     except IdempotentCommand.DoesNotExist:
         command = None
+    order_id = target.get("order_id")
+    if order_id is None and command:
+        order_id = command.order_id
+    order = get_order(order_id, locked=True) if order_id is not None else None
+    if order is not None:
+        if command:
+            require_order_scope(order, actor, module)
+            if module == "Kitchen" and order.state != SalesOrder.State.OPEN:
+                raise NotFound("Заказ не найден.")
+        else:
+            # A new command on a terminal order keeps the existing state-conflict response.
+            require_order_channel(order, module)
+        if authorize:
+            authorize(order)
     if command:
         if command.request_hash != request_hash:
             raise Conflict("Этот UUID уже использован для другого запроса.")
         return command.status_code, command.receipt
 
-    order, extra, subject_type, subject, action_name = action()
+    before = None
+    if order is not None:
+        before = {
+            "version": order.version, "state": order.state, "table_id": order.table_id,
+            "responsible_id": order.responsible_id, "responsible_name": order.responsible_name,
+            "discount_bp": order.discount_bp,
+        }
+        if "line_no" in target:
+            before["line"] = line_audit_state(order.pk, target["line_no"])
+    order, extra, subject_type, subject, action_name = action(order)
     receipt = {"order_id": order.pk, "version": order.version, **extra}
+    after = {"version": order.version, **extra}
+    if subject_type == "line":
+        after["line"] = line_audit_state(order.pk, subject)
+        if extra.get("line_no") != subject:
+            after["result_line"] = line_audit_state(order.pk, extra["line_no"])
     AuditEvent.objects.create(
         actor=actor, order=order, action=action_name, subject_type=subject_type, subject_ref=str(subject),
-        after_state={"version": order.version, **extra},
+        reason=payload.get("reason"), before_state=before, after_state=after,
     )
     IdempotentCommand.objects.create(
         actor=actor, operation=operation, request_key=key, request_hash=request_hash,
         order=order, status_code=status_code, receipt=receipt,
     )
     return status_code, receipt
+
+
+def active_waiter(responsible_id):
+    responsible = Employee.objects.filter(pk=responsible_id, role=Employee.Role.WAITER, is_active=True).first()
+    if responsible is None:
+        raise ValidationError({"responsible_id": "Укажите действующего официанта."})
+    return responsible
+
+
+def open_takeaway(actor):
+    order = SalesOrder.objects.create(
+        channel=SalesOrder.Channel.TAKEAWAY, created_by=actor, state=SalesOrder.State.OPEN,
+    )
+    OrderGuest.objects.create(order=order, guest_no=1)
+    return order, {"guest_no": 1, "responsible_id": None}, "order", order.pk, "ORDER_OPENED"
 
 
 def open_table(actor, table_id, responsible_id=None):
@@ -50,9 +107,7 @@ def open_table(actor, table_id, responsible_id=None):
             raise ValidationError({"responsible_id": "Официант назначается автоматически."})
         responsible = actor
     else:
-        responsible = Employee.objects.filter(pk=responsible_id, role=Employee.Role.WAITER, is_active=True).first()
-        if responsible is None:
-            raise ValidationError({"responsible_id": "Укажите действующего официанта."})
+        responsible = active_waiter(responsible_id)
     if SalesOrder.objects.filter(table_id=table_id, state=SalesOrder.State.OPEN).exists():
         raise Conflict("Стол уже занят.")
     try:
@@ -69,15 +124,11 @@ def open_table(actor, table_id, responsible_id=None):
     return order, {"guest_no": 1, "responsible_id": responsible.pk}, "order", order.pk, "ORDER_OPENED"
 
 
-def locked_open_order(order_id, expected_version, module, *, editable=False):
-    order = get_order(order_id, locked=True)
-    if order.channel == SalesOrder.Channel.TAKEAWAY and module == "Waiter":
-        raise NotFound("Заказ не найден.")
+def require_open_order(order, expected_version, *, editable=False):
     if order.state != SalesOrder.State.OPEN or order.version != expected_version:
         raise Conflict("Заказ закрыт или его версия изменилась.")
     if editable and order.bill_requested_at:
         raise Conflict("Сначала отмените действующий пречек.")
-    return order
 
 
 def next_number(number):
@@ -135,9 +186,7 @@ def validate_selection(variant, selected, *, sending=False):
     return snapshots
 
 
-def add_line(order_id, version, module, *, variant_id, guest_no, quantity, course_no, comment, modifiers):
-    order = locked_open_order(order_id, version, module, editable=True)
-    active_guest(order.pk, guest_no)
+def selection_snapshots(variant_id, modifiers):
     try:
         item_id = MenuVariant.objects.values_list("item_id", flat=True).get(pk=variant_id)
         dal.lock_menu_items([item_id])
@@ -145,41 +194,270 @@ def add_line(order_id, version, module, *, variant_id, guest_no, quantity, cours
     except MenuVariant.DoesNotExist as error:
         raise NotFound("Вариант блюда не найден.") from error
     selected = {modifier["id"]: modifier["quantity"] for modifier in modifiers}
-    snapshots = validate_selection(variant, selected)
-    existing_modifiers = group_modifiers([order.pk])
-    signature = sorted((option.pk, group.name, option.name, option.extra_minor, qty)
-                       for group, option, qty in snapshots)
-    matching = dal.draft_lines(order.pk).filter(
-        guest_no=guest_no, variant=variant, item_name=variant.item.name, variant_name=variant.name,
-        base_price_minor=variant.price_minor, course_no=course_no, comment=comment,
+    snapshots = [
+        LineModifier(modifier=option, group_name=group.name, modifier_name=option.name,
+                     extra_minor=option.extra_minor, quantity=qty)
+        for group, option, qty in validate_selection(variant, selected)
+    ]
+    return variant, snapshots
+
+
+def modifier_signature(modifiers):
+    return sorted((mod.modifier_id, mod.group_name, mod.modifier_name, mod.extra_minor, mod.quantity)
+                  for mod in modifiers)
+
+
+def matching_draft(line, modifiers):
+    candidates = dal.draft_lines(line.order_id).filter(
+        guest_no=line.guest_no, variant_id=line.variant_id, item_name=line.item_name,
+        variant_name=line.variant_name, base_price_minor=line.base_price_minor,
+        course_no=line.course_no, comment=line.comment,
     )
-    for line in matching:
-        old_signature = [(mod.modifier_id, mod.group_name, mod.modifier_name, mod.extra_minor, mod.quantity)
-                         for mod in existing_modifiers[order.pk, line.line_no]]
-        if old_signature == signature:
-            if line.quantity + quantity > INT_MAX:
-                raise ValidationError({"quantity": "Общее количество превышает допустимый диапазон."})
-            line.quantity += quantity
-            line.save(update_fields=["quantity"])
-            break
-    else:
-        line = OrderLine.objects.create(
-            order=order, line_no=next_number(dal.next_line_no(order.pk)), guest_no=guest_no, variant=variant,
-            item_name=variant.item.name, variant_name=variant.name, base_price_minor=variant.price_minor,
-            quantity=quantity, course_no=course_no, comment=comment, state=OrderLine.State.DRAFT,
-        )
-        LineModifier.objects.bulk_create([
-            LineModifier(order_id=order.pk, line_no=line.line_no, modifier=option, group_name=group.name,
-                         modifier_name=option.name, extra_minor=option.extra_minor, quantity=qty)
-            for group, option, qty in snapshots
-        ])
+    if line.line_no is not None:
+        candidates = candidates.exclude(line_no=line.line_no)
+    existing = group_modifiers([line.order_id])
+    signature = modifier_signature(modifiers)
+    return next((candidate for candidate in candidates
+                 if modifier_signature(existing[line.order_id, candidate.line_no]) == signature), None)
+
+
+def increase_quantity(line, quantity):
+    if line.quantity + quantity > INT_MAX:
+        raise ValidationError({"quantity": "Общее количество превышает допустимый диапазон."})
+    line.quantity += quantity
+    line.save(update_fields=["quantity"])
+
+
+def insert_modifiers(line, modifiers):
+    for modifier in modifiers:
+        modifier.order_id = line.order_id
+        modifier.line_no = line.line_no
+    LineModifier.objects.bulk_create(modifiers)
+
+
+def put_draft(order, *, variant_id, guest_no, quantity, course_no, comment, modifiers, merge=True):
+    active_guest(order.pk, guest_no)
+    variant, snapshots = selection_snapshots(variant_id, modifiers)
+    line = OrderLine(
+        order=order, guest_no=guest_no, variant=variant, item_name=variant.item.name, variant_name=variant.name,
+        base_price_minor=variant.price_minor, quantity=quantity, course_no=course_no, comment=comment,
+        state=OrderLine.State.DRAFT,
+    )
+    matching = matching_draft(line, snapshots) if merge else None
+    if matching is not None:
+        increase_quantity(matching, quantity)
+        return matching
+    line.line_no = next_number(dal.next_line_no(order.pk))
+    line.save(force_insert=True)
+    insert_modifiers(line, snapshots)
+    return line
+
+
+def check_order_totals(order):
     totals(list(dal.order_lines(order.pk)), group_modifiers([order.pk]), order.discount_bp)
+
+
+def add_line(order, version, **selection):
+    require_open_order(order, version, editable=True)
+    line = put_draft(order, **selection)
+    check_order_totals(order)
     advance(order)
     return order, {"line_no": line.line_no}, "line", line.line_no, "LINE_ADDED"
 
 
-def send_batch(actor, order_id, version, module, line_nos):
-    order = locked_open_order(order_id, version, module, editable=True)
+def add_guest(order, version):
+    require_open_order(order, version, editable=True)
+    number = next_number(dal.next_guest_no(order.pk))
+    OrderGuest.objects.create(order=order, guest_no=number)
+    advance(order)
+    return order, {"guest_no": number}, "guest", number, "GUEST_ADDED"
+
+
+def remove_guest(order, version, guest_no):
+    require_open_order(order, version, editable=True)
+    guests = OrderGuest.objects.filter(order=order, removed_at__isnull=True)
+    guest = guests.filter(guest_no=guest_no).first()
+    if guest is None:
+        raise NotFound("Активный гость не найден.")
+    if not guests.exclude(guest_no=guest_no).exists() or dal.order_lines(order.pk).filter(
+        guest_no=guest_no,
+    ).exclude(state=OrderLine.State.CANCELLED).exists():
+        raise Conflict("Можно удалить только пустого гостя, если останется хотя бы один гость.")
+    guest.removed_at = timezone.now()
+    guest.save(update_fields=["removed_at"])
+    advance(order)
+    return order, {"guest_no": guest_no}, "guest", guest_no, "GUEST_REMOVED"
+
+
+def require_admin_pos(actor, module):
+    if actor.role != Employee.Role.ADMIN or module != "POS":
+        raise PermissionDenied("Операция доступна администратору в POS.")
+
+
+def require_cancel_permission(actor, module, order):
+    was_sent = KitchenBatch.objects.filter(order=order).exists()
+    if was_sent:
+        require_admin_pos(actor, module)
+    return was_sent
+
+
+def require_reason(reason, message="Укажите причину."):
+    if not reason:
+        raise ValidationError({"reason": message})
+
+
+def cancel_lines(lines, moment):
+    lines.update(state=OrderLine.State.CANCELLED, cancelled_at=moment)
+
+
+def cancel_open_order(order, moment, *, actor, module, reason):
+    if require_cancel_permission(actor, module, order):
+        require_reason(reason, "Укажите причину в команде отмены заказа.")
+    if order.table_id is not None:
+        dal.lock_tables([order.table_id])
+    advance(order, state=SalesOrder.State.CANCELLED, cancelled_at=moment)
+
+
+def remove_line(order, line, *, actor, module, reason=None):
+    active = dal.order_lines(order.pk).exclude(state=OrderLine.State.CANCELLED)
+    moment = timezone.now()
+    if line.batch_no is not None:
+        require_reason(reason)
+    if active.exclude(line_no=line.line_no).exists():
+        advance(order)
+    else:
+        cancel_open_order(order, moment, actor=actor, module=module, reason=reason)
+    cancel_lines(active.filter(line_no=line.line_no), moment)
+    extra = {"line_no": line.line_no, "state": OrderLine.State.CANCELLED, "order_state": order.state}
+    return order, extra, "line", line.line_no, "LINE_CANCELLED"
+
+
+def delete_line(order, version, line_no, *, actor, module, sent=False, reason=None):
+    require_open_order(order, version, editable=True)
+    line = get_line(order, line_no)
+    if line.state == OrderLine.State.CANCELLED:
+        raise Conflict("Строка уже отменена.")
+    if sent != (line.batch_no is not None):
+        raise Conflict("Команда не подходит для текущего состояния строки.")
+    return remove_line(order, line, actor=actor, module=module, reason=reason)
+
+
+def update_line(order, version, line_no, *, actor, module, **changes):
+    require_open_order(order, version, editable=True)
+    line = get_line(order, line_no)
+    if line.state == OrderLine.State.CANCELLED:
+        raise Conflict("Строка уже отменена.")
+    if line.state != OrderLine.State.DRAFT and changes.keys() != {"guest_no"}:
+        raise Conflict("У отправленной строки можно изменить только секцию гостя.")
+    if changes.get("quantity") == 0:
+        return remove_line(order, line, actor=actor, module=module)
+
+    variant_id = changes.pop("variant_id", line.variant_id)
+    modifiers = changes.pop("modifiers", None)
+    snapshots = list(dal.line_modifiers(order.pk, line_no))
+    changed_variant = variant_id != line.variant_id
+    previous_selection = {mod.modifier_id: mod.quantity for mod in snapshots}
+    changed_modifiers = modifiers is not None and (
+        {mod["id"]: mod["quantity"] for mod in modifiers} != previous_selection
+    )
+    if "guest_no" in changes:
+        active_guest(order.pk, changes["guest_no"])
+    for field, value in changes.items():
+        setattr(line, field, value)
+    update_fields = list(changes)
+    if changed_variant or changed_modifiers:
+        variant, selected = selection_snapshots(variant_id, modifiers or [])
+        if changed_variant:
+            line.variant = variant
+            line.item_name = variant.item.name
+            line.variant_name = variant.name
+            line.base_price_minor = variant.price_minor
+            update_fields.extend(["variant", "item_name", "variant_name", "base_price_minor"])
+        else:
+            # Keep the stored unit price of options that remain selected.
+            previous = {mod.modifier_id: mod for mod in snapshots}
+            for modifier in selected:
+                old = previous.get(modifier.modifier_id)
+                if old is not None:
+                    modifier.extra_minor = old.extra_minor
+                    modifier.group_name = old.group_name
+                    modifier.modifier_name = old.modifier_name
+        snapshots = selected
+
+    matching = matching_draft(line, snapshots) if line.state == OrderLine.State.DRAFT else None
+    if matching is not None:
+        increase_quantity(matching, line.quantity)
+        cancel_lines(dal.order_lines(order.pk).filter(line_no=line_no), timezone.now())
+        line = matching
+    else:
+        if update_fields:
+            line.save(update_fields=update_fields)
+        if changed_variant or changed_modifiers:
+            dal.line_modifiers(order.pk, line_no).delete()
+            insert_modifiers(line, snapshots)
+    check_order_totals(order)
+    advance(order)
+    extra = {field: getattr(line, field) for field in ("line_no", "guest_no", "variant_id", "quantity",
+                                                       "course_no", "comment", "state")}
+    return order, extra, "line", line_no, "LINE_MERGED" if matching is not None else "LINE_UPDATED"
+
+
+def replace_line(order, version, line_no, reason, **selection):
+    require_open_order(order, version, editable=True)
+    line = get_line(order, line_no)
+    if line.batch_no is None or line.state == OrderLine.State.CANCELLED:
+        raise Conflict("Заменить можно только действующую отправленную строку.")
+    selection.setdefault("guest_no", line.guest_no)
+    replacement = put_draft(order, **selection, merge=False)
+    cancel_lines(dal.order_lines(order.pk).filter(line_no=line_no), timezone.now())
+    check_order_totals(order)
+    advance(order)
+    return order, {"line_no": replacement.line_no}, "line", line_no, "LINE_REPLACED"
+
+
+def cancel_order(order, version, reason=None, *, actor, module):
+    require_open_order(order, version, editable=True)
+    moment = timezone.now()
+    cancel_open_order(order, moment, actor=actor, module=module, reason=reason)
+    cancel_lines(dal.order_lines(order.pk).exclude(state=OrderLine.State.CANCELLED), moment)
+    return order, {"state": order.state}, "order", order.pk, "ORDER_CANCELLED"
+
+
+def set_discount(order, version, discount_bp, reason):
+    require_open_order(order, version, editable=True)
+    advance(order, discount_bp=discount_bp)
+    return order, {"discount_bp": discount_bp}, "order", order.pk, "DISCOUNT_CHANGED"
+
+
+def require_dine_in(order):
+    if order.channel != SalesOrder.Channel.DINE_IN:
+        raise Conflict("Операция доступна только для заказа в зале.")
+
+
+def move_order(order, version, table_id):
+    require_open_order(order, version, editable=True)
+    require_dine_in(order)
+    tables = {table.pk: table for table in dal.lock_tables([order.table_id, table_id])}
+    target = tables.get(table_id)
+    if target is None or target.archived_at is not None:
+        raise NotFound("Стол не найден.")
+    if SalesOrder.objects.filter(table_id=table_id, state=SalesOrder.State.OPEN).exists():
+        raise Conflict("Стол уже занят.")
+    advance(order, table_id=table_id)
+    return order, {"table_id": table_id}, "order", order.pk, "ORDER_MOVED"
+
+
+def change_responsible(order, version, responsible_id):
+    require_open_order(order, version, editable=True)
+    require_dine_in(order)
+    responsible = active_waiter(responsible_id)
+    advance(order, responsible_id=responsible.pk, responsible_name=responsible.display_name)
+    extra = {"responsible_id": responsible.pk, "responsible_name": responsible.display_name}
+    return order, extra, "order", order.pk, "RESPONSIBLE_CHANGED"
+
+
+def send_batch(actor, order, version, line_nos):
+    require_open_order(order, version, editable=True)
     lines = list(dal.draft_lines(order.pk).filter(line_no__in=line_nos).select_related("variant"))
     if len(lines) != len(line_nos):
         raise Conflict("Отправить можно только выбранные черновики этого заказа.")
@@ -203,8 +481,8 @@ def send_batch(actor, order_id, version, module, line_nos):
     return order, {"batch_no": batch.batch_no, "line_nos": sorted(line_nos)}, "batch", batch.batch_no, "BATCH_SENT"
 
 
-def release_course(order_id, version, module, course_no):
-    order = locked_open_order(order_id, version, module)
+def release_course(order, version, course_no):
+    require_open_order(order, version)
     lines = dal.order_lines(order.pk).filter(course_no=course_no, state=OrderLine.State.QUEUED,
                                              course_released_at__isnull=True)
     numbers = list(lines.values_list("line_no", flat=True))
@@ -215,12 +493,16 @@ def release_course(order_id, version, module, course_no):
     return order, {"course_no": course_no, "line_nos": numbers}, "course", course_no, "COURSE_RELEASED"
 
 
-def change_line(order_id, version, module, line_no, target, expected):
-    order = locked_open_order(order_id, version, module)
+def get_line(order, line_no):
     try:
-        line = dal.get_line(order.pk, line_no)
+        return dal.get_line(order.pk, line_no)
     except OrderLine.DoesNotExist as error:
         raise NotFound("Строка не найдена.") from error
+
+
+def change_line(order, version, line_no, target, expected):
+    require_open_order(order, version)
+    line = get_line(order, line_no)
     if line.state != expected or line.course_released_at is None:
         raise Conflict("Переход из текущего состояния строки недопустим.")
     if expected == OrderLine.State.QUEUED:
@@ -235,8 +517,8 @@ def change_line(order_id, version, module, line_no, target, expected):
     return order, {"line_no": line_no, "state": target}, "line", line_no, event
 
 
-def set_bill(order_id, version, module, *, request):
-    order = locked_open_order(order_id, version, module)
+def set_bill(order, version, *, request):
+    require_open_order(order, version)
     if request:
         if order.bill_requested_at or dal.draft_lines(order.pk).exists() or not dal.order_lines(order.pk).filter(
             state__in=(OrderLine.State.QUEUED, OrderLine.State.READY, OrderLine.State.SERVED),
@@ -249,9 +531,9 @@ def set_bill(order_id, version, module, *, request):
     return order, extra, "order", order.pk, "BILL_REQUESTED" if request else "BILL_CANCELLED"
 
 
-def close_order(actor, order_id, version, module, *, expected_total_minor, method, cash_minor, card_minor,
+def close_order(actor, order, version, *, expected_total_minor, method, cash_minor, card_minor,
                 cash_received_minor):
-    order = locked_open_order(order_id, version, module)
+    require_open_order(order, version)
     if order.table_id is not None:
         dal.lock_tables([order.table_id])
     lines = list(dal.order_lines(order.pk).exclude(state=OrderLine.State.CANCELLED))

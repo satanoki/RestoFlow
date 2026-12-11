@@ -7,7 +7,7 @@ from rest_framework.exceptions import ValidationError
 from .api_errors import Conflict
 from .models import OrderLine
 from .order_queries import BIGINT_MAX, line_total, totals
-from .order_service import validate_selection
+from .order_service import modifier_signature, validate_selection
 
 
 class MoneyTests(SimpleTestCase):
@@ -62,3 +62,12 @@ class SelectionTests(SimpleTestCase):
                     validate_selection(self.variant, {11: 1}, sending=True)
                 finally:
                     target.is_available = True
+
+    def test_modifier_signature_uses_historical_price_and_quantity_independent_of_order(self):
+        a = SimpleNamespace(modifier_id=11, group_name="A", modifier_name="1", extra_minor=20, quantity=1)
+        b = SimpleNamespace(modifier_id=12, group_name="B", modifier_name="2", extra_minor=40, quantity=2)
+        signature = modifier_signature([a, b])
+        self.assertEqual(modifier_signature([b, a]), signature)
+        for field in ("extra_minor", "quantity"):
+            altered = SimpleNamespace(**(vars(b) | {field: getattr(b, field) + 1}))
+            self.assertNotEqual(modifier_signature([a, altered]), signature)

@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 from . import api_serializers as s, dal, order_queries as queries, order_service as services
 from .access import HISTORY, KITCHEN_WORK, ORDER_WORK, require_context
 from .api_errors import Conflict, LoginFailed, PinLoginReporterFilter
-from .models import OrderLine, SalesOrder
+from .models import Employee, OrderLine, SalesOrder
 
 
 CSRF = OpenApiParameter("X-CSRFToken", OpenApiTypes.STR, OpenApiParameter.HEADER, required=True,
@@ -28,6 +28,9 @@ RETRY_AFTER = OpenApiParameter("Retry-After", OpenApiTypes.INT, OpenApiParameter
                                response=[429], description="Оставшееся время в секундах.")
 READ_ERRORS = {401: s.ErrorResponse, 403: s.ErrorResponse, 404: s.ErrorResponse}
 WRITE_ERRORS = {**READ_ERRORS, 400: s.ErrorResponse, 409: s.ErrorResponse, 415: s.ErrorResponse}
+ADMIN_POS = {(Employee.Role.ADMIN, "POS")}
+DELETE_VERSION = OpenApiParameter("version", OpenApiTypes.INT, required=True,
+                                  description="Ожидаемая версия открытого заказа.")
 
 
 def command_schema(request, response, description, *, status_code=200):
@@ -174,8 +177,9 @@ class CommandView(APIView):
     success_status = 200
     operation = ""
 
-    def run(self, request, target, action):
+    def run(self, request, target, action, *, input_serializer=None, authorize=None, operation=None):
         require_context(request, self.roles)
+        module = request.session["work_module"]
         header = request.headers.get("Idempotency-Key", "")
         try:
             key = UUID(header)
@@ -183,12 +187,13 @@ class CommandView(APIView):
                 raise ValueError
         except ValueError as error:
             raise ValidationError({"idempotency_key": "Укажите UUID в заголовке Idempotency-Key."}) from error
-        incoming = self.input_serializer(data=request.data)
+        data = request.query_params if request.method == "DELETE" else request.data
+        incoming = (input_serializer or self.input_serializer)(data=data)
         incoming.is_valid(raise_exception=True)
         payload = incoming.validated_data
         status, receipt = services.execute(
-            request.user, self.operation, key, target, payload,
-            lambda: action(request.session["work_module"], payload), self.success_status,
+            request.user, module, operation or self.operation, key, target, payload,
+            lambda order: action(order, **payload), self.success_status, authorize=authorize,
         )
         return Response(receipt, status=status)
 
@@ -198,10 +203,26 @@ class OpenTableView(CommandView):
     success_status = 201
     operation = "open_table"
 
-    @command_schema(s.OpenTableInput, s.OpenResponse, "Открыть стол. Официант назначается сам, администратор "
-                    "в POS указывает действующего официанта.", status_code=201)
+    @extend_schema(parameters=[s.OrderListInput],
+                   responses={200: s.OrderSummary(many=True), 400: s.ErrorResponse, **READ_ERRORS},
+                   description="Открытые заказы с фильтром по каналу. Навынос доступен в POS.")
+    def get(self, request):
+        require_context(request, ORDER_WORK)
+        incoming = s.OrderListInput(data=request.query_params)
+        incoming.is_valid(raise_exception=True)
+        orders = queries.open_orders(request.session["work_module"], **incoming.validated_data)
+        return Response(s.OrderSummary(orders, many=True).data)
+
+    @command_schema(s.OpenTableInput, s.OpenResponse, "Открыть стол или заказать навынос с channel=TAKEAWAY в POS. "
+                    "Для заказа в зале администратор указывает действующего официанта.", status_code=201)
     def post(self, request):
-        return self.run(request, {}, lambda module, data: services.open_table(request.user, **data))
+        def action(order, channel=None, **data):
+            if channel == SalesOrder.Channel.TAKEAWAY:
+                require_context(request, {(Employee.Role.WAITER, "POS"), *ADMIN_POS})
+                return services.open_takeaway(request.user)
+            return services.open_table(request.user, **data)
+
+        return self.run(request, {}, action)
 
 
 class AddLineView(CommandView):
@@ -209,10 +230,128 @@ class AddLineView(CommandView):
     success_status = 201
     operation = "add_line"
 
-    @command_schema(s.AddLineInput, s.AddLineResponse, "Добавить блюдо в POS/Waiter по серверным ценам.")
+    @command_schema(s.AddLineInput, s.AddLineResponse, "Добавить блюдо в POS/Waiter по серверным ценам.",
+                    status_code=201)
+    def post(self, request, order_id):
+        return self.run(request, {"order_id": order_id}, services.add_line)
+
+
+class LineView(CommandView):
+    @command_schema(s.EditLineInput, PolymorphicProxySerializer(
+        component_name="LineChangeResponse", serializers=[s.EditLineResponse, s.DeleteLineResponse],
+        resource_type_field_name=None,
+    ), "Изменить черновик или перенести целую строку. Нулевое количество отменяет черновик. "
+       "Последний черновик ранее отправленного заказа отменяется командой отмены заказа.")
+    def patch(self, request, order_id, line_no):
+        return self.run(request, {"order_id": order_id, "line_no": line_no},
+                        lambda order, **data: services.update_line(
+                            order, line_no=line_no, actor=request.user, module=request.session["work_module"], **data,
+                        ),
+                        input_serializer=s.EditLineInput, operation="update_line")
+
+    @extend_schema(parameters=[CSRF, UUID_HEADER, DELETE_VERSION], responses={200: s.DeleteLineResponse, **WRITE_ERRORS},
+                   description="Удалить черновик. Последний черновик ранее отправленного заказа отменяется командой "
+                               "отмены заказа. Для отправленной строки используется команда отмены строки.")
+    def delete(self, request, order_id, line_no):
+        return self.run(request, {"order_id": order_id, "line_no": line_no},
+                        lambda order, **data: services.delete_line(
+                            order, line_no=line_no, actor=request.user, module=request.session["work_module"], **data,
+                        ),
+                        input_serializer=s.DeleteVersionInput, operation="delete_line")
+
+
+class CancelLineView(CommandView):
+    roles = ADMIN_POS
+    input_serializer = s.ReasonInput
+    operation = "cancel_sent_line"
+
+    @command_schema(s.ReasonInput, s.DeleteLineResponse, "Отменить отправленную строку. Администратор в POS.")
+    def post(self, request, order_id, line_no):
+        return self.run(request, {"order_id": order_id, "line_no": line_no},
+                        lambda order, **data: services.delete_line(
+                            order, line_no=line_no, actor=request.user, module=request.session["work_module"],
+                            sent=True, **data,
+                        ))
+
+
+class ReplaceLineView(CommandView):
+    roles = ADMIN_POS
+    input_serializer = s.ReplacementInput
+    operation = "replace_line"
+    success_status = 201
+
+    @command_schema(s.ReplacementInput, s.AddLineResponse, "Атомарно отменить отправленную строку и создать черновик. "
+                    "Администратор в POS.", status_code=201)
+    def post(self, request, order_id, line_no):
+        return self.run(request, {"order_id": order_id, "line_no": line_no},
+                        lambda order, **data: services.replace_line(order, line_no=line_no, **data))
+
+
+class GuestsView(CommandView):
+    operation = "add_guest"
+    success_status = 201
+
+    @command_schema(s.VersionInput, s.GuestCommandResponse, "Добавить гостя.", status_code=201)
+    def post(self, request, order_id):
+        return self.run(request, {"order_id": order_id}, services.add_guest)
+
+
+class GuestView(CommandView):
+    operation = "remove_guest"
+    input_serializer = s.DeleteVersionInput
+
+    @extend_schema(parameters=[CSRF, UUID_HEADER, DELETE_VERSION],
+                   responses={200: s.GuestCommandResponse, **WRITE_ERRORS},
+                   description="Логически удалить пустого гостя. В заказе должен остаться хотя бы один гость.")
+    def delete(self, request, order_id, guest_no):
+        return self.run(request, {"order_id": order_id, "guest_no": guest_no},
+                        lambda order, **data: services.remove_guest(order, guest_no=guest_no, **data))
+
+
+class CancelOrderView(CommandView):
+    input_serializer = s.OptionalReasonInput
+    operation = "cancel_order"
+
+    @command_schema(s.OptionalReasonInput, s.OrderStateResponse, "Отменить заказ. После отправки доступно только "
+                    "администратору в POS и требуется причина.")
     def post(self, request, order_id):
         return self.run(request, {"order_id": order_id},
-                        lambda module, data: services.add_line(order_id, module=module, **data))
+                        lambda order, **data: services.cancel_order(
+                            order, actor=request.user, module=request.session["work_module"], **data,
+                        ),
+                        authorize=lambda order: services.require_cancel_permission(
+                            request.user, request.session["work_module"], order,
+                        ))
+
+
+class DiscountView(CommandView):
+    roles = ADMIN_POS
+    input_serializer = s.DiscountInput
+    operation = "set_discount"
+
+    @command_schema(s.DiscountInput, s.DiscountResponse, "Установить общую скидку в базисных пунктах. "
+                    "Администратор в POS.")
+    def post(self, request, order_id):
+        return self.run(request, {"order_id": order_id}, services.set_discount)
+
+
+class MoveOrderView(CommandView):
+    input_serializer = s.MoveOrderInput
+    operation = "move_order"
+
+    @command_schema(s.MoveOrderInput, s.MoveOrderResponse, "Перенести заказ зала на свободный стол.")
+    def post(self, request, order_id):
+        return self.run(request, {"order_id": order_id}, services.move_order)
+
+
+class ResponsibleView(CommandView):
+    roles = ADMIN_POS
+    input_serializer = s.ResponsibleInput
+    operation = "change_responsible"
+
+    @command_schema(s.ResponsibleInput, s.ResponsibleResponse, "Назначить действующего официанта. Администратор в POS.")
+    def post(self, request, order_id):
+        return self.run(request, {"order_id": order_id}, services.change_responsible)
 
 
 class SendBatchView(CommandView):
@@ -223,7 +362,7 @@ class SendBatchView(CommandView):
     @command_schema(s.SendBatchInput, s.BatchResponse, "Отправить выбранные черновики в POS/Waiter.", status_code=201)
     def post(self, request, order_id):
         return self.run(request, {"order_id": order_id},
-                        lambda module, data: services.send_batch(request.user, order_id, module=module, **data))
+                        lambda order, **data: services.send_batch(request.user, order, **data))
 
 
 class CourseView(CommandView):
@@ -234,8 +373,7 @@ class CourseView(CommandView):
         if not 1 <= course_no <= 3:
             raise NotFound("Курс не найден.")
         return self.run(request, {"order_id": order_id, "course_no": course_no},
-                        lambda module, data: services.release_course(order_id, course_no=course_no,
-                                                                     module=module, **data))
+                        lambda order, **data: services.release_course(order, course_no=course_no, **data))
 
 
 class ReadyView(CommandView):
@@ -245,7 +383,7 @@ class ReadyView(CommandView):
     @command_schema(s.VersionInput, s.TransitionResponse, "Отметить готовность всей строки после выпуска курса. Kitchen.")
     def post(self, request, order_id, line_no):
         return self.run(request, {"order_id": order_id, "line_no": line_no},
-                        lambda module, data: services.change_line(order_id, data["version"], module, line_no,
+                        lambda order, version: services.change_line(order, version, line_no,
                                                                   OrderLine.State.READY, OrderLine.State.QUEUED))
 
 
@@ -255,10 +393,9 @@ class ServeView(CommandView):
 
     @command_schema(s.ServeInput, s.TransitionResponse, "Подать готовую строку или исправить подачу в POS/Waiter.")
     def post(self, request, order_id, line_no):
-        def action(module, data):
-            target = data["target_state"]
-            expected = OrderLine.State.READY if target == OrderLine.State.SERVED else OrderLine.State.SERVED
-            return services.change_line(order_id, data["version"], module, line_no, target, expected)
+        def action(order, version, target_state):
+            expected = OrderLine.State.READY if target_state == OrderLine.State.SERVED else OrderLine.State.SERVED
+            return services.change_line(order, version, line_no, target_state, expected)
 
         return self.run(request, {"order_id": order_id, "line_no": line_no}, action)
 
@@ -280,7 +417,7 @@ class BillView(CommandView):
     @command_schema(s.VersionInput, s.BillCommandResponse, "Запросить общий счёт в POS/Waiter, без черновиков.")
     def post(self, request, order_id):
         return self.run(request, {"order_id": order_id},
-                        lambda module, data: services.set_bill(order_id, module=module, request=True, **data))
+                        lambda order, **data: services.set_bill(order, request=True, **data))
 
 
 class CancelBillView(CommandView):
@@ -289,7 +426,7 @@ class CancelBillView(CommandView):
     @command_schema(s.VersionInput, s.CommandResponse, "Отменить действующий пречек в POS/Waiter.")
     def post(self, request, order_id):
         return self.run(request, {"order_id": order_id},
-                        lambda module, data: services.set_bill(order_id, module=module, request=False, **data))
+                        lambda order, **data: services.set_bill(order, request=False, **data))
 
 
 class PaymentView(CommandView):
@@ -300,4 +437,4 @@ class PaymentView(CommandView):
                     "Проверить итог в копейках, принять оплату и закрыть заказ в POS/Waiter.")
     def post(self, request, order_id):
         return self.run(request, {"order_id": order_id},
-                        lambda module, data: services.close_order(request.user, order_id, module=module, **data))
+                        lambda order, **data: services.close_order(request.user, order, **data))

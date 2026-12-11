@@ -21,9 +21,13 @@ def get_order(order_id, *, locked=False):
         raise NotFound("Заказ не найден.") from error
 
 
-def require_order_scope(order, employee, module):
+def require_order_channel(order, module):
     if order.channel == SalesOrder.Channel.TAKEAWAY and module == "Waiter":
         raise NotFound("Заказ не найден.")
+
+
+def require_order_scope(order, employee, module):
+    require_order_channel(order, module)
     if order.state != SalesOrder.State.OPEN and employee.role == Employee.Role.WAITER:
         owner_id = order.responsible_id if order.table_id else order.created_by_id
         if owner_id != employee.pk:
@@ -81,17 +85,35 @@ def order_details(order):
     modifiers = group_modifiers([order.pk])
     batches = dict(KitchenBatch.objects.filter(order=order).values_list("batch_no", "sent_at"))
     now = timezone.now()
-    _, total = totals(lines, modifiers, order.discount_bp)
+    guests = list(OrderGuest.objects.filter(order=order, removed_at__isnull=True)
+                  .order_by("guest_no").values_list("guest_no", flat=True))
+    line_details = [line_data(line, modifiers[order.pk, line.line_no], batches.get(line.batch_no),
+                              financial=True, now=now) for line in lines]
+    subtotals = dict.fromkeys([*guests, None], 0)
+    for line in line_details:
+        if line["state"] != OrderLine.State.CANCELLED:
+            subtotals[line["guest_no"]] += line["line_total_minor"]
+    subtotal, total = totals(lines, modifiers, order.discount_bp)
     return {
-        "id": order.pk, "channel": order.channel, "table_id": order.table_id,
+        "id": order.pk, "channel": order.channel, "table_id": order.table_id, "created_by_id": order.created_by_id,
         "responsible_id": order.responsible_id, "responsible_name": order.responsible_name,
         "state": order.state, "version": order.version, "bill_requested_at": order.bill_requested_at,
+        "subtotal_minor": subtotal, "discount_bp": order.discount_bp,
         "total_minor": order.closed_total_minor if order.closed_total_minor is not None else total,
-        "guests": list(OrderGuest.objects.filter(order=order, removed_at__isnull=True)
-                       .order_by("guest_no").values_list("guest_no", flat=True)),
-        "lines": [line_data(line, modifiers[order.pk, line.line_no], batches.get(line.batch_no),
-                            financial=True, now=now) for line in lines],
+        "guests": guests, "lines": line_details,
+        "sections": [{"guest_no": guest, "subtotal_minor": amount} for guest, amount in subtotals.items()],
     }
+
+
+def open_orders(module, channel=None):
+    orders = SalesOrder.objects.filter(state=SalesOrder.State.OPEN).order_by("-id")
+    if module == "Waiter":
+        if channel == SalesOrder.Channel.TAKEAWAY:
+            raise PermissionDenied("Заказы навынос доступны в POS.")
+        orders = orders.filter(channel=SalesOrder.Channel.DINE_IN)
+    if channel is not None:
+        orders = orders.filter(channel=channel)
+    return orders
 
 
 def bill_data(order):

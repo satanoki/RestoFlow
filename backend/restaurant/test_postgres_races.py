@@ -86,7 +86,7 @@ class PostgreSQLRaceTests(PostgreSQLOrderFixture):
         self.assertIn(self.repeats, range(1, 21))
         self.timings = []
 
-    def run_race(self, lock_name, clients, path, bodies, keys):
+    def run_race(self, lock_name, clients, path, bodies, keys, *, second_path=None):
         first_locked = Event()
         second_entered = Event()
         release = Event()
@@ -114,7 +114,8 @@ class PostgreSQLRaceTests(PostgreSQLOrderFixture):
             worker.slot = slot
             started = perf_counter()
             try:
-                response = self.command(clients[slot], path, bodies[slot], keys[slot])
+                request_path = second_path if slot == 1 and second_path is not None else path
+                response = self.command(clients[slot], request_path, bodies[slot], keys[slot])
                 return response, (perf_counter() - started) * 1000
             finally:
                 connections.close_all()
@@ -203,6 +204,37 @@ class PostgreSQLRaceTests(PostgreSQLOrderFixture):
                 self.assertEqual(IdempotentCommand.objects.filter(order=order, operation="add_line").count(), 2)
                 self.assertEqual(AuditEvent.objects.filter(order=order, action="LINE_ADDED").count(), 2)
         self.record_measurement("change")
+
+    def test_move_and_open_compete_for_one_free_table(self):
+        source, target = self.table(0), self.table(1)
+        order = self.order(source, "draft")
+        clients = [self.client_as(actor) for actor in self.actors]
+        move = f"/api/orders/{order.pk}/move/"
+        responses = self.run_race("lock_tables", clients, move,
+                                  [{"version": 1, "table_id": target.pk}, {"table_id": target.pk}],
+                                  [uuid4(), uuid4()], second_path="/api/orders/")
+        self.assertEqual(self.expect(responses[0], 200)["version"], 2)
+        self.expect(responses[1], 409)
+        order.refresh_from_db()
+        self.assertEqual((order.table_id, order.responsible_id), (target.pk, self.actors[0].pk))
+        self.assertFalse(SalesOrder.objects.filter(table=source, state="OPEN").exists())
+        self.assertEqual(SalesOrder.objects.filter(table=target, state="OPEN").count(), 1)
+        self.assertEqual(OrderLine.objects.get(order=order).state, "DRAFT")
+        self.assert_one_command(order, "move_order", "ORDER_MOVED", self.actors[0])
+
+    def test_concurrent_guest_additions_observe_the_expected_version(self):
+        order = self.order(self.table(0))
+        path = f"/api/orders/{order.pk}/guests/"
+        clients = [self.client_as(actor) for actor in self.actors]
+        keys = [uuid4(), uuid4()]
+        responses = self.run_race("lock_order", clients, path, [{"version": 1}] * 2, keys)
+        self.assertEqual(self.expect(responses[0], 201)["guest_no"], 2)
+        self.expect(responses[1], 409)
+        self.assert_one_command(order, "add_guest", "GUEST_ADDED", self.actors[0])
+        retry = self.command(clients[1], path, {"version": 2}, keys[1])
+        self.assertEqual(self.expect(retry, 201)["guest_no"], 3)
+        self.assertEqual(list(OrderGuest.objects.filter(order=order).order_by("guest_no")
+                              .values_list("guest_no", flat=True)), [1, 2, 3])
 
     def send_race(self, same_key):
         for index in range(self.repeats):

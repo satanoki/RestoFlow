@@ -110,6 +110,10 @@ def next_line_no(order_id):
     return (order_lines(order_id).aggregate(number=Max("line_no"))["number"] or 0) + 1
 
 
+def next_guest_no(order_id):
+    return (OrderGuest.objects.filter(order_id=order_id).aggregate(number=Max("guest_no"))["number"] or 0) + 1
+
+
 def next_batch_no(order_id):
     return (KitchenBatch.objects.filter(order_id=order_id).aggregate(number=Max("batch_no"))["number"] or 0) + 1
 

@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django.utils import timezone
 from drf_spectacular.generators import SchemaGenerator
 from jsonschema import Draft4Validator
@@ -98,3 +100,27 @@ class ContractTests(APIBase):
                 self.assertEqual(response.json()["payment"] is None, total == 0)
                 self.assertEqual(response.json()["subtotal_minor"], total)
                 self.assert_contract(schema, "/api/orders/{order_id}/sale/", "get", response)
+
+    def test_takeaway_and_line_changes_match_contract(self):
+        schema = SchemaGenerator().get_schema(public=True)
+        pos = self.login("WAITER", "POS")
+        opened = self.post(pos, "/api/orders/", {"channel": "TAKEAWAY"})
+        self.assertEqual(opened.status_code, 201)
+        self.assert_contract(schema, "/api/orders/", "post", opened)
+        self.assert_contract(schema, "/api/orders/", "get", self.get(pos, "/api/orders/?channel=TAKEAWAY"))
+        root = f"/api/orders/{opened.json()['order_id']}/"
+        line = self.post(pos, root + "lines/", {
+            "version": 1, "variant_id": self.variant.pk, "quantity": 1,
+            "modifiers": [{"id": self.modifier.pk, "quantity": 1}],
+        })
+        self.assertEqual(line.status_code, 201)
+        self.assert_contract(schema, "/api/orders/{order_id}/lines/", "post", line)
+        for version, changes in ((2, {"guest_no": None}), (3, {"quantity": 0})):
+            response = pos.patch(
+                root + "lines/1/", {"version": version, **changes}, format="json", secure=True,
+                HTTP_X_CSRFTOKEN=self.csrf(pos), HTTP_REFERER="https://testserver/",
+                HTTP_IDEMPOTENCY_KEY=str(uuid4()),
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assert_contract(schema, "/api/orders/{order_id}/lines/{line_no}/", "patch", response)
+        self.assert_contract(schema, "/api/orders/{order_id}/", "get", self.get(pos, root))

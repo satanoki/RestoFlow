@@ -36,12 +36,36 @@ class LoginInput(StrictInput):
 
 
 class OpenTableInput(StrictInput):
-    table_id = Integer(min_value=1, max_value=BIGINT_MAX)
+    channel = s.ChoiceField(choices=SalesOrder.Channel.choices, required=False)
+    table_id = Integer(min_value=1, max_value=BIGINT_MAX, required=False)
     responsible_id = Integer(min_value=1, max_value=BIGINT_MAX, required=False)
+
+    def validate(self, attrs):
+        if attrs.get("channel") == SalesOrder.Channel.TAKEAWAY:
+            forbidden = attrs.keys() & {"table_id", "responsible_id"}
+            if forbidden:
+                raise s.ValidationError({field: "Поле недоступно для заказа навынос." for field in sorted(forbidden)})
+        else:
+            if "table_id" not in attrs:
+                raise s.ValidationError({"table_id": "Укажите стол."})
+            # Keep the canonical request of existing dine-in commands.
+            attrs.pop("channel", None)
+        return attrs
+
+
+class OrderListInput(StrictInput):
+    channel = s.ChoiceField(choices=SalesOrder.Channel.choices, required=False)
 
 
 class VersionInput(StrictInput):
     version = Integer(min_value=1, max_value=BIGINT_MAX, help_text="Ожидаемая версия открытого заказа.")
+
+
+class DeleteVersionInput(StrictInput):
+    version = s.RegexField(r"^[1-9][0-9]{0,18}\Z", trim_whitespace=False)
+
+    def validate_version(self, value):
+        return Integer(min_value=1, max_value=BIGINT_MAX).run_validation(int(value))
 
 
 class ModifierInput(StrictInput):
@@ -59,9 +83,55 @@ class AddLineInput(VersionInput):
     modifiers = ModifierInput(many=True, default=list)
 
     def validate_modifiers(self, modifiers):
-        if len({modifier["id"] for modifier in modifiers}) != len(modifiers):
-            raise s.ValidationError("Каждый модификатор указывается один раз.")
-        return sorted(modifiers, key=lambda modifier: modifier["id"])
+        return unique_modifiers(modifiers)
+
+
+def unique_modifiers(modifiers):
+    if len({modifier["id"] for modifier in modifiers}) != len(modifiers):
+        raise s.ValidationError("Каждый модификатор указывается один раз.")
+    return sorted(modifiers, key=lambda modifier: modifier["id"])
+
+
+class EditLineInput(VersionInput):
+    variant_id = Integer(min_value=1, max_value=BIGINT_MAX, required=False)
+    guest_no = Integer(min_value=1, max_value=INT_MAX, required=False, allow_null=True)
+    quantity = Integer(min_value=0, max_value=INT_MAX, required=False)
+    course_no = Integer(min_value=0, max_value=3, required=False)
+    comment = s.CharField(max_length=500, required=False, allow_blank=True, trim_whitespace=False)
+    modifiers = ModifierInput(many=True, required=False)
+
+    def validate_modifiers(self, modifiers):
+        return unique_modifiers(modifiers)
+
+    def validate(self, attrs):
+        if len(attrs) == 1 or (attrs.get("quantity") == 0 and len(attrs) != 2):
+            raise s.ValidationError("Укажите изменения. Нулевое количество передаётся отдельно для отмены строки.")
+        return attrs
+
+
+class OptionalReasonInput(VersionInput):
+    reason = s.CharField(max_length=500, required=False)
+
+
+class ReasonInput(VersionInput):
+    reason = s.CharField(max_length=500)
+
+
+class DiscountInput(ReasonInput):
+    discount_bp = Integer(min_value=0, max_value=10000)
+
+
+class ReplacementInput(AddLineInput):
+    guest_no = Integer(min_value=1, max_value=INT_MAX, required=False, allow_null=True)
+    reason = s.CharField(max_length=500)
+
+
+class MoveOrderInput(VersionInput):
+    table_id = Integer(min_value=1, max_value=BIGINT_MAX)
+
+
+class ResponsibleInput(VersionInput):
+    responsible_id = Integer(min_value=1, max_value=BIGINT_MAX)
 
 
 class SendBatchInput(VersionInput):
@@ -111,7 +181,11 @@ class CommandResponse(s.Serializer):
 
 class OpenResponse(CommandResponse):
     guest_no = s.IntegerField()
-    responsible_id = s.IntegerField()
+    responsible_id = s.IntegerField(allow_null=True)
+
+
+class GuestCommandResponse(CommandResponse):
+    guest_no = s.IntegerField()
 
 
 class AddLineResponse(CommandResponse):
@@ -120,6 +194,35 @@ class AddLineResponse(CommandResponse):
 
 class TransitionResponse(AddLineResponse):
     state = s.ChoiceField(choices=OrderLine.State.choices)
+
+
+class EditLineResponse(TransitionResponse):
+    guest_no = s.IntegerField(allow_null=True)
+    quantity = s.IntegerField()
+    variant_id = s.IntegerField()
+    course_no = s.IntegerField()
+    comment = s.CharField()
+
+
+class OrderStateResponse(CommandResponse):
+    state = s.ChoiceField(choices=SalesOrder.State.choices)
+
+
+class DeleteLineResponse(TransitionResponse):
+    order_state = s.ChoiceField(choices=SalesOrder.State.choices)
+
+
+class DiscountResponse(CommandResponse):
+    discount_bp = s.IntegerField()
+
+
+class MoveOrderResponse(CommandResponse):
+    table_id = s.IntegerField()
+
+
+class ResponsibleResponse(CommandResponse):
+    responsible_id = s.IntegerField()
+    responsible_name = s.CharField()
 
 
 class BatchResponse(CommandResponse):
@@ -250,18 +353,30 @@ class OrderLineResponse(KitchenLine):
     modifiers = OrderLineModifier(many=True)
 
 
-class OrderResponse(s.Serializer):
+class OrderSummary(s.Serializer):
     id = s.IntegerField()
     channel = s.ChoiceField(choices=SalesOrder.Channel.choices)
     table_id = s.IntegerField(allow_null=True)
+    created_by_id = s.IntegerField()
     responsible_id = s.IntegerField(allow_null=True)
     responsible_name = s.CharField(allow_null=True)
     state = s.ChoiceField(choices=SalesOrder.State.choices)
     version = s.IntegerField()
+
+
+class OrderSection(s.Serializer):
+    guest_no = s.IntegerField(allow_null=True)
+    subtotal_minor = s.IntegerField()
+
+
+class OrderResponse(OrderSummary):
     bill_requested_at = s.DateTimeField(allow_null=True)
+    subtotal_minor = s.IntegerField()
+    discount_bp = s.IntegerField()
     total_minor = s.IntegerField()
     guests = s.ListField(child=s.IntegerField())
     lines = OrderLineResponse(many=True)
+    sections = OrderSection(many=True)
 
 
 class KitchenBatchResponse(s.Serializer):
