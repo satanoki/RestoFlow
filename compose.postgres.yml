@@ -1,0 +1,19 @@
+name: restoflow
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: restoflow
+      POSTGRES_USER: restoflow
+      POSTGRES_PASSWORD: ${RESTOFLOW_PG_PASSWORD:?Set RESTOFLOW_PG_PASSWORD}
+    ports:
+      - "127.0.0.1:${RESTOFLOW_PG_PORT:-55432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "restoflow", "-d", "restoflow"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+volumes:
+  postgres_data:

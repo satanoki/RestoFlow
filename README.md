@@ -27,7 +27,7 @@ RestoFlow — учебное веб-приложение для автомати
 |---|---|---|
 | Сервер | Python 3.10, Django 5.2.17, Django REST Framework 3.16.1 | Python 3.13.17, Django 5.2.17, DRF 3.16.1, модульный монолит. Проверена совместимость текущего MVP на SQLite. |
 | Клиент | React 18.3.1, TypeScript 5.8.3, Vite 6.4.6, Tailwind CSS 4.3.5 | React/TypeScript, четыре рабочих места в одном веб-клиенте. |
-| Хранение | SQLite, Django ORM | PostgreSQL 16.16, Psycopg 3.3.10, Django ORM. Проверено отдельное подключение; интеграция приложения предстоит. |
+| Хранение | SQLite, Django ORM | PostgreSQL 16 (проверена 16.16), Psycopg 3.3.10, Django ORM. Целевые миграции, DAL и импорт справочников проверены в S1-05. |
 | Развёртывание | Локальный запуск Django и Vite Preview из Windows CMD | Docker Compose, сервисы `frontend`, `backend` и `database`, единый HTTPS-вход и отдельный том PostgreSQL. |
 
 Проверенные дополнительные инструменты для целевого проекта: drf-spectacular 0.30.0, Coverage.py 7.18.0, Ruff 0.17.6, Bandit 1.9.4 и pip-audit 2.10.1. Они установлены и запускаются в отдельном проверочном окружении; в зависимости приложения пока не включены. Переход на целевой стек предстоит после согласования.
@@ -77,3 +77,44 @@ npm.cmd --prefix frontend run build
 ```
 
 `backend/pos` содержит модели, правила операций и REST API. `frontend/src` содержит веб-интерфейс. Сценарий запуска предназначен для локальной демонстрации. Диплом, секреты и локальная база исключены из Git.
+
+## Целевая PostgreSQL для разработки (S1-05)
+
+`restoflow.settings_postgres` запускает целевое приложение `restaurant` со своей схемой миграций. Рабочий MVP по-прежнему запускается через `setup.bat` и `start.bat` со своим приложением `pos`, окружением `.venv` и SQLite. Перенос заказов и сотрудников из SQLite в целевую БД этой задачей не предусмотрен. Целевые API и PIN-вход относятся к S1-06.
+
+Выполняйте команды в **VS Code → PowerShell** из корня репозитория. Нужны Python 3.13.17 и запущенный Docker Desktop. При необходимости подставьте путь к установленному Python 3.13.17. Активация окружений не нужна.
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m venv .venv-pg
+.\.venv-pg\Scripts\python.exe -m pip install -r backend/requirements-postgres.txt
+if (-not (Test-Path .env.postgres)) {
+    .\.venv-pg\Scripts\python.exe -c "from pathlib import Path; from secrets import token_hex; Path('.env.postgres').write_text('RESTOFLOW_PG_PASSWORD='+token_hex(24)+'\nRESTOFLOW_DJANGO_SECRET_KEY='+token_hex(32)+'\n', encoding='ascii')"
+}
+Get-Content .env.postgres | ForEach-Object {
+    $key, $value = $_ -split '=', 2
+    [Environment]::SetEnvironmentVariable($key, $value, 'Process')
+}
+$env:DJANGO_SETTINGS_MODULE = 'restoflow.settings_postgres'
+```
+
+`.env.postgres` содержит локальные секреты и игнорируется Git. Сохраните этот файл для повторного запуска с тем же томом. При первом запуске проверьте, что порт 55432 свободен и ресурсы проекта `restoflow` не заняты. Если порт занят, задайте другой свободный порт через `RESTOFLOW_PG_PORT` в той же сессии PowerShell. PostgreSQL доступна только через `127.0.0.1`. Compose создаёт отдельную сеть и том проекта и запускает только БД.
+
+```powershell
+Get-NetTCPConnection -LocalPort 55432 -State Listen -ErrorAction SilentlyContinue
+docker compose ls -a
+docker compose --env-file .env.postgres -p restoflow -f compose.postgres.yml config --quiet
+docker compose --env-file .env.postgres -p restoflow -f compose.postgres.yml up -d --wait postgres
+.\.venv-pg\Scripts\python.exe backend/manage.py check
+.\.venv-pg\Scripts\python.exe backend/manage.py migrate
+.\.venv-pg\Scripts\python.exe backend/manage.py seed_restaurant
+.\.venv-pg\Scripts\python.exe backend/manage.py makemigrations --check --dry-run
+.\.venv-pg\Scripts\python.exe backend/manage.py test restaurant --verbosity 2
+```
+
+`migrate` создаёт схему в `restoflow`. Тесты создают и удаляют отдельную `restoflow_test` на том же локальном сервере. Первый импорт добавляет 21 категорию, 164 карточки, 186 вариантов, 42 группы, 140 модификаторов и 11 столов. Повторный запуск сопоставляет строки по уникальным ключам. При конфликте откатывается весь импорт. Цены уже в копейках. Исходные подписи `source_name` и `portion_label`, примечания, название зала и положение входа остаются в JSON как метаданные.
+
+### Схема и DAL
+
+- Составные PK объявлены через Django 5.2 `CompositePrimaryKey`. Обратимая миграция `0002_composite_foreign_keys` создаёт три физических FK для гостя, партии и строки модификатора. Пустой номер гостя или партии допустим согласно ERD. [Миграции](backend/restaurant/migrations/)
+- DAL работает с локальными номерами в пределах заказа и ищет квитанции по сотруднику, операции и UUID. Блокировки берутся внутри транзакции вызывающего сервиса. В PostgreSQL проверяются однотабличные ограничения и связи. Сопоставление оплаты с итогом заказа, проверка времени партии и переходы состояний требуют транзакционных сервисов. [DAL](backend/restaurant/dal.py) · [Правила транзакций](docs/database/transactions.md)
+- Физические уточнения к логической ERD. Поля `pin_lookup` и `request_hash` имеют тип `varchar(64)` с проверкой на ровно 64 шестнадцатеричных символа в нижнем регистре. Базовая модель Django добавляет служебное поле `last_login`. Денежные поля хранятся как `bigint`, сумма частей платежа проверяется с приведением к `numeric` для защиты от переполнения. [Модели](backend/restaurant/models.py) · [ERD](docs/database/erd.md)
