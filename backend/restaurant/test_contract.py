@@ -171,6 +171,14 @@ class ContractTests(APIBase):
 
     def test_command_body_requirements(self):
         schema = SchemaGenerator().get_schema(public=True)
+        for path, operations in schema["paths"].items():
+            for method, operation in operations.items():
+                headers = {p["name"]: p for p in operation.get("parameters", []) if p["in"] == "header"}
+                if "Idempotency-Key" in headers:
+                    with self.subTest(path=path, method=method):
+                        context = headers["X-RestoFlow-Command-Context"]
+                        self.assertEqual(context["schema"]["type"], "string")
+                        self.assertFalse(context.get("required", False))
         cases = [
             ("/api/orders/", "post", inputs.OpenTableInput,
              [{"table_id": 1}, {"table_id": 2, "responsible_id": 5}, {"channel": "DINE_IN", "table_id": 1},
@@ -190,7 +198,7 @@ class ContractTests(APIBase):
             with self.subTest(path=path):
                 operation = schema["paths"][path][method]
                 headers = {p["name"]: p["schema"] for p in operation["parameters"]
-                           if p["in"] == "header" and p["required"]}
+                           if p["in"] == "header" and p.get("required", False)}
                 self.assertEqual(headers["Idempotency-Key"]["format"], "uuid")
                 self.assertIn("X-CSRFToken", headers)
                 body = operation["requestBody"]

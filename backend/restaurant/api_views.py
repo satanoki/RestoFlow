@@ -28,6 +28,11 @@ CSRF = OpenApiParameter("X-CSRFToken", OpenApiTypes.STR, OpenApiParameter.HEADER
                         description="Токен из GET /api/auth/csrf/. После входа получите новый токен.")
 UUID_HEADER = OpenApiParameter("Idempotency-Key", OpenApiTypes.UUID, OpenApiParameter.HEADER, required=True,
                               description="UUID изменяющей команды. При сетевом повторе сохраните UUID и тело.")
+COMMAND_CONTEXT = OpenApiParameter(
+    "X-RestoFlow-Command-Context", OpenApiTypes.STR, OpenApiParameter.HEADER,
+    description="Исходный сотрудник и модуль в формате id:module, например 7:POS. "
+                "При несовпадении с текущей сессией команда отклоняется с 409.",
+)
 RETRY_AFTER = OpenApiParameter("Retry-After", OpenApiTypes.INT, OpenApiParameter.HEADER,
                                response=[429], description="Оставшееся время в секундах.")
 READ_ERRORS = {401: s.ErrorResponse, 403: s.ErrorResponse, 404: s.ErrorResponse}
@@ -41,7 +46,8 @@ def command_schema(request, response, description, *, status_code=200):
     responses = {status_code: response, **WRITE_ERRORS}
     if request in (s.StaffCreateInput, s.StaffPinInput):
         responses[503] = s.ErrorResponse
-    return extend_schema(request=request, responses=responses, parameters=[CSRF, UUID_HEADER], description=description)
+    return extend_schema(request=request, responses=responses, parameters=[CSRF, UUID_HEADER, COMMAND_CONTEXT],
+                         description=description)
 
 
 def employee_data(request):
@@ -190,6 +196,9 @@ class SaleView(APIView):
 
 
 def command_input(request, serializer):
+    context = request.headers.get(COMMAND_CONTEXT.name)
+    if context is not None and context != f"{request.user.pk}:{request.session['work_module']}":
+        raise Conflict("Рабочая сессия изменилась. Команда не выполнена.", code="session_context_changed")
     header = request.headers.get("Idempotency-Key", "")
     try:
         key = UUID(header)
@@ -286,7 +295,8 @@ class LineView(CommandView):
                         ),
                         input_serializer=s.EditLineInput, operation="update_line")
 
-    @extend_schema(parameters=[CSRF, UUID_HEADER, DELETE_VERSION], responses={200: s.DeleteLineResponse, **WRITE_ERRORS},
+    @extend_schema(parameters=[CSRF, UUID_HEADER, COMMAND_CONTEXT, DELETE_VERSION],
+                   responses={200: s.DeleteLineResponse, **WRITE_ERRORS},
                    description="Удалить черновик. Последний черновик ранее отправленного заказа отменяется командой "
                                "отмены заказа. Для отправленной строки используется команда отмены строки.")
     def delete(self, request, order_id, line_no):
@@ -337,7 +347,7 @@ class GuestView(CommandView):
     operation = "remove_guest"
     input_serializer = s.DeleteVersionInput
 
-    @extend_schema(parameters=[CSRF, UUID_HEADER, DELETE_VERSION],
+    @extend_schema(parameters=[CSRF, UUID_HEADER, COMMAND_CONTEXT, DELETE_VERSION],
                    responses={200: s.GuestCommandResponse, **WRITE_ERRORS},
                    description="Логически удалить пустого гостя. В заказе должен остаться хотя бы один гость.")
     def delete(self, request, order_id, guest_no):

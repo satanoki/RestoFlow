@@ -23,6 +23,41 @@ class APIBoundaryTests(APIBase):
         self.assertFalse(AuditEvent.objects.exists())
         self.assertFalse(IdempotentCommand.objects.exists())
 
+    def test_command_context_blocks_session_switch_after_client_check(self):
+        client = self.login("WAITER", "POS")
+        original_session = self.get(client, "/api/auth/me/").json()
+        token = self.csrf(client)
+        csrf_cookie = client.cookies["csrftoken"].value
+        key = str(uuid4())
+        path = "/api/orders/"
+        body = {"channel": "TAKEAWAY"}
+        headers = {
+            "HTTP_X_CSRFTOKEN": token,
+            "HTTP_X_RESTOFLOW_COMMAND_CONTEXT": f"{original_session['id']}:POS",
+            "HTTP_IDEMPOTENCY_KEY": key,
+            "HTTP_ORIGIN": "https://testserver",
+        }
+        created = client.post(path, body, format="json", secure=True, **headers)
+        self.assertEqual(created.status_code, 201)
+        replay = client.post(path, body, format="json", secure=True, **headers)
+        self.assertEqual(replay.status_code, 201)
+        self.assertEqual(replay.json(), created.json())
+        audit_count = AuditEvent.objects.count()
+
+        for role, module in (("ADMIN", "POS"), ("WAITER", "Waiter")):
+            with self.subTest(role=role, module=module):
+                self.login(role, module, client=client)
+                self.assertEqual(client.post(path, body, format="json", secure=True, **headers).status_code, 403)
+                # An earlier CSRF response can restore its cookie after the login response.
+                client.cookies["csrftoken"] = csrf_cookie
+                blocked = client.post(path, body, format="json", secure=True, **headers)
+                self.assertEqual(blocked.status_code, 409)
+                self.assertEqual(blocked.json()["code"], "session_context_changed")
+
+        self.assertEqual(SalesOrder.objects.count(), 1)
+        self.assertEqual(IdempotentCommand.objects.count(), 1)
+        self.assertEqual(AuditEvent.objects.count(), audit_count)
+
     def test_strict_line_input_and_variants(self):
         waiter = self.login("WAITER")
         order = self.successful(waiter, "/api/orders/", {"table_id": self.table.pk}, status=201)

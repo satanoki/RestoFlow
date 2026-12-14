@@ -383,7 +383,19 @@ class SchemaTests(TestCase):
         self.assertEqual(schema["openapi"], "3.0.3")
         self.assertEqual(schema["components"]["securitySchemes"]["cookieAuth"]["in"], "cookie")
         payment = schema["paths"]["/api/orders/{order_id}/payment/"]["post"]
-        self.assertEqual({p["name"] for p in payment["parameters"]}, {"order_id", "X-CSRFToken", "Idempotency-Key"})
+        self.assertCountEqual(
+            [
+                (param["name"], param["in"], param["schema"]["type"], param["schema"].get("format"),
+                 param.get("required", False))
+                for param in payment["parameters"]
+            ],
+            [
+                ("order_id", "path", "integer", None, True),
+                ("X-CSRFToken", "header", "string", None, True),
+                ("Idempotency-Key", "header", "string", "uuid", True),
+                ("X-RestoFlow-Command-Context", "header", "string", None, False),
+            ],
+        )
         self.assertIn("409", payment["responses"])
         docs = client.get("/docs/", secure=True)
         self.assertEqual(docs.status_code, 200)

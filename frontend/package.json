@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite --configLoader runner", "typecheck": "tsc --noEmit", "build": "tsc && vite build --configLoader runner", "preview": "vite preview --configLoader runner" },
+  "scripts": { "dev": "vite --configLoader runner", "typecheck": "tsc --noEmit", "build": "tsc && vite build --configLoader runner", "preview": "vite preview --configLoader runner", "preview:target": "vite preview --mode target --configLoader runner" },
   "dependencies": {
     "lucide-react": "0.468.0",
     "react": "18.3.1",
