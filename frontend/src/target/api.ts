@@ -36,6 +36,13 @@ const errorMessages: Partial<Record<number, string>> = {
   429: 'Слишком много попыток входа. Повторите позже.',
 }
 
+function containsUnsafeMoney(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(containsUnsafeMoney)
+  return value !== null && typeof value === 'object' && Object.entries(value).some(([field, amount]) =>
+    field.endsWith('_minor') && typeof amount === 'number' && !Number.isSafeInteger(amount) ||
+    containsUnsafeMoney(amount))
+}
+
 async function request<T>(path: ApiPath, options: {
   method?: Method; body?: string; headers?: Record<string, string>; signal?: AbortSignal
 } = {}): Promise<T> {
@@ -57,7 +64,12 @@ async function request<T>(path: ApiPath, options: {
   const data = await response.json().catch(() => undefined)
   if (signal?.aborted) throw signal.reason
   if (timeout.aborted) throw networkError()
-  if (response.ok && data !== undefined) return data as T
+  if (response.ok && data !== undefined) {
+    if (containsUnsafeMoney(data)) {
+      throw new ApiError(response.status, 'unsafe_money', 'Сервер вернул денежную сумму вне допустимого диапазона.')
+    }
+    return data as T
+  }
 
   const failure = data as ApiFailure | undefined
   const code = failure?.code ?? 'unexpected_response'

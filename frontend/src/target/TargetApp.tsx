@@ -8,6 +8,7 @@ import { Empty, Failure, Loading, message } from '../ui'
 import { ApiError, auth } from './api'
 import type { Module, Session } from './api'
 import { usePolling } from './usePolling'
+import { PosWorkspace } from './pos/PosWorkspace'
 
 const modules = {
   POS: { name: 'Касса', icon: Monitor },
@@ -145,15 +146,12 @@ function Workspace({ session, stale, logout }: { session: Session; stale: boolea
       </button>
     </header>
     <main className="workspace-content">
-      <h1><Icon size={24} aria-hidden="true" />{name}</h1>
+      {session.module !== 'POS' && <h1><Icon size={24} aria-hidden="true" />{name}</h1>}
       {stale && <div className="connection" role="status"><WifiOff size={18} aria-hidden="true" />
         Связь прервана. Данные могли устареть.
       </div>}
       {error && <Failure text={error} />}
-      {session.module === 'POS' && <div className="pos-layout">
-        <Section title="Заказ"><Empty>Рабочие данные ещё не подключены.</Empty></Section>
-        <Section title="Меню" />
-      </div>}
+      {session.module === 'POS' && <PosWorkspace session={session} />}
       {session.module === 'Waiter' && <Section title="Основной зал"><Empty>Карта зала ещё не подключена.</Empty></Section>}
       {session.module === 'Kitchen' && <Section title="Партии"><Empty>Кухонная очередь ещё не подключена.</Empty></Section>}
       {session.module === 'Office' && <OfficeShell />}

@@ -10,6 +10,7 @@ from .models import DiningTable, Employee, KitchenBatch, OrderGuest, OrderLine, 
 
 
 BIGINT_MAX = 2**63 - 1
+MONEY_MAX = 2**53 - 1
 INT_MAX = 2**31 - 1
 MINUTE = timedelta(minutes=1)
 
@@ -35,7 +36,7 @@ def require_order_scope(order, employee, module):
 
 
 def checked_minor(value):
-    if not 0 <= value <= BIGINT_MAX:
+    if not 0 <= value <= MONEY_MAX:
         raise ValidationError({"total_minor": "Сумма вне допустимого диапазона."})
     return value
 

@@ -7,7 +7,7 @@ from .models import (
     AuditEvent, DiningTable, Employee, IdempotentCommand, ItemModifier, KitchenBatch, LineModifier,
     MenuVariant, OrderGuest, OrderLine, SalesOrder,
 )
-from .order_queries import BIGINT_MAX
+from .order_queries import MONEY_MAX
 from .test_api import APIBase
 
 
@@ -301,13 +301,45 @@ class OrderManagementTests(APIBase):
 
     def test_edit_overflow_rolls_back_without_receipt(self):
         root, opened = self.open()
-        MenuVariant.objects.filter(pk=self.variant.pk).update(price_minor=BIGINT_MAX - 200)
+        MenuVariant.objects.filter(pk=self.variant.pk).update(price_minor=MONEY_MAX - 200)
         draft = self.draft(root, 1)
         self.write("patch", root + "lines/1/", {"version": draft["version"], "quantity": 2}, status=400)
         order = SalesOrder.objects.get(pk=opened["order_id"])
         self.assertEqual(order.version, draft["version"])
         self.assertEqual(OrderLine.objects.get(order=order).quantity, 1)
         self.assertFalse(IdempotentCommand.objects.filter(order=order, operation="update_line").exists())
+
+    def test_expected_price_rejects_stale_catalog_and_preserves_a_draft_snapshot(self):
+        root, opened = self.open()
+        office = self.login("ADMIN", "Office")
+        quote = self.selection(opened["version"], expected_unit_minor=1200)
+        price_path = f"/api/menu/variants/{self.variant.pk}/"
+        fields = {"name": self.variant.name}
+        self.write("put", price_path, fields | {"price_minor": MONEY_MAX + 1}, client=office, status=400)
+        self.write("put", price_path, fields | {"price_minor": 1400}, client=office)
+        stale = self.post(self.pos, root + "lines/", quote)
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(stale.json()["code"], "price_changed")
+        self.assertFalse(OrderLine.objects.filter(order_id=opened["order_id"]).exists())
+        line = self.draft(root, opened["version"], expected_unit_minor=1600)
+        self.write("put", price_path, fields | {"price_minor": 1800}, client=office)
+        self.write("patch", root + f"lines/{line['line_no']}/",
+                   {"version": line["version"], "quantity": 2, "expected_unit_minor": 1600})
+        snapshot = OrderLine.objects.get(order_id=opened["order_id"], line_no=line["line_no"])
+        self.assertEqual((snapshot.base_price_minor, snapshot.quantity), (1400, 2))
+        stop_path = f"/api/menu/modifiers/{self.modifier.pk}/availability/"
+        self.successful(self.login("COOK"), stop_path, {"is_available": False})
+        self.write("patch", root + f"lines/{line['line_no']}/", {
+            "version": line["version"] + 1, "quantity": 3, "expected_unit_minor": 1600,
+        }, status=400)
+        snapshot.refresh_from_db()
+        self.assertEqual((snapshot.base_price_minor, snapshot.quantity), (1400, 2))
+        invalid = self.post(self.pos, root + "payment/", {
+            "version": line["version"] + 1, "expected_total_minor": MONEY_MAX + 1,
+            "method": "CASHLESS", "cash_minor": 0, "card_minor": MONEY_MAX + 1, "cash_received_minor": 0,
+        })
+        self.assertEqual(invalid.status_code, 400)
+        self.assertIn("expected_total_minor", invalid.json()["fields"])
 
     def test_paid_takeaway_is_immutable(self):
         root, opened = self.open(channel="TAKEAWAY")

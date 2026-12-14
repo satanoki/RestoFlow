@@ -126,7 +126,15 @@ export function usePolling<T>(read: (signal: AbortSignal) => Promise<T>, interva
     refresh: () => control.current?.refresh(),
     during,
     // Keep the prepared command for an explicit retry. The new snapshot only gates the attempt.
-    execute: <R,>(snapshot: Snapshot<T>, command: Parameters<typeof sendCommand>[0]) =>
-      during(beforeSend => sendCommand<R>(command, beforeSend), { expected: snapshot }),
+    execute: <R,>(snapshot: Snapshot<T>, command: Parameters<typeof sendCommand>[0], checks?: {
+      verify?: () => Promise<void>; remember?: () => void;
+    }) =>
+      during(async beforeSend => {
+        await checks?.verify?.()
+        return sendCommand<R>(command, () => {
+          beforeSend()
+          checks?.remember?.()
+        })
+      }, { expected: snapshot }),
   }
 }

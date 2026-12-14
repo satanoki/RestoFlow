@@ -13,7 +13,7 @@ from .models import (
     OrderGuest, OrderLine, Payment, SalesOrder,
 )
 from .order_queries import (
-    BIGINT_MAX, INT_MAX, bill_data, checked_minor, get_order, group_modifiers, require_order_channel,
+    BIGINT_MAX, INT_MAX, bill_data, checked_minor, get_order, group_modifiers, line_total, require_order_channel,
     require_order_scope, totals,
 )
 
@@ -62,7 +62,14 @@ def execute(actor, module, operation, key, target, payload, action, status_code,
     order = get_order(order_id, locked=True) if order_id is not None else None
     if order is not None:
         if command:
-            require_order_scope(order, actor, module)
+            payment_module = command.receipt.get("_payment_module") if operation == "close" else None
+            if payment_module is None:
+                require_order_scope(order, actor, module)
+            else:
+                # The receipt is already scoped to the executor, operation, and UUID.
+                require_order_channel(order, module)
+                if payment_module != module:
+                    raise NotFound("Квитанция оплаты не найдена.")
             if module == "Kitchen" and order.state != SalesOrder.State.OPEN:
                 raise NotFound("Заказ не найден.")
         else:
@@ -89,6 +96,8 @@ def execute(actor, module, operation, key, target, payload, action, status_code,
             before["line"] = line_audit_state(order.pk, target["line_no"])
     order, extra, subject_type, subject, action_name = action(order)
     receipt = {"order_id": order.pk, "version": order.version, **extra}
+    if operation == "close":
+        receipt["_payment_module"] = module
     after = {"version": order.version, **extra}
     if operation == "batch_ready":
         after["line_state"] = OrderLine.State.READY
@@ -254,7 +263,13 @@ def insert_modifiers(line, modifiers):
     LineModifier.objects.bulk_create(modifiers)
 
 
-def put_draft(order, *, variant_id, guest_no, quantity, course_no, comment, modifiers, merge=True):
+def check_expected_price(line, modifiers, expected_unit_minor):
+    if expected_unit_minor is not None and line_total(line, modifiers) != expected_unit_minor * line.quantity:
+        raise Conflict("Цена позиции изменилась. Проверьте стоимость перед сохранением.", code="price_changed")
+
+
+def put_draft(order, *, variant_id, guest_no, quantity, course_no, comment, modifiers, merge=True,
+              expected_unit_minor=None):
     active_guest(order.pk, guest_no)
     variant, snapshots = selection_snapshots(variant_id, modifiers)
     line = OrderLine(
@@ -262,6 +277,7 @@ def put_draft(order, *, variant_id, guest_no, quantity, course_no, comment, modi
         base_price_minor=variant.price_minor, quantity=quantity, course_no=course_no, comment=comment,
         state=OrderLine.State.DRAFT,
     )
+    check_expected_price(line, snapshots, expected_unit_minor)
     matching = matching_draft(line, snapshots) if merge else None
     if matching is not None:
         increase_quantity(matching, quantity)
@@ -361,12 +377,12 @@ def delete_line(order, version, line_no, *, actor, module, sent=False, reason=No
     return remove_line(order, line, actor=actor, module=module, reason=reason)
 
 
-def update_line(order, version, line_no, *, actor, module, **changes):
+def update_line(order, version, line_no, *, actor, module, expected_unit_minor=None, **changes):
     require_open_order(order, version, editable=True)
     line = get_line(order, line_no)
     if line.state == OrderLine.State.CANCELLED:
         raise Conflict("Строка уже отменена.")
-    if line.state != OrderLine.State.DRAFT and changes.keys() != {"guest_no"}:
+    if line.state != OrderLine.State.DRAFT and (changes.keys() != {"guest_no"} or expected_unit_minor is not None):
         raise Conflict("У отправленной строки можно изменить только секцию гостя.")
     if changes.get("quantity") == 0:
         return remove_line(order, line, actor=actor, module=module)
@@ -402,7 +418,11 @@ def update_line(order, version, line_no, *, actor, module, **changes):
                     modifier.group_name = old.group_name
                     modifier.modifier_name = old.modifier_name
         snapshots = selected
+    elif expected_unit_minor is not None:
+        # Revalidate the unchanged selection under the menu lock without replacing its price snapshots.
+        selection_snapshots(variant_id, [{"id": item.modifier_id, "quantity": item.quantity} for item in snapshots])
 
+    check_expected_price(line, snapshots, expected_unit_minor)
     matching = matching_draft(line, snapshots) if line.state == OrderLine.State.DRAFT else None
     if matching is not None:
         increase_quantity(matching, line.quantity)

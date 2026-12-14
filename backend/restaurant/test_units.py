@@ -6,7 +6,7 @@ from rest_framework.exceptions import ValidationError
 
 from .api_errors import Conflict
 from .models import OrderLine
-from .order_queries import BIGINT_MAX, line_total, totals
+from .order_queries import MONEY_MAX, line_total, totals
 from .order_service import modifier_signature, validate_selection
 
 
@@ -24,10 +24,11 @@ class MoneyTests(SimpleTestCase):
             with self.subTest(rate=rate):
                 self.assertEqual(totals([active, cancelled], defaultdict(list), rate), (201, expected))
 
-    def test_bigint_limits_apply_to_a_line_and_to_the_total(self):
-        at_limit = SimpleNamespace(order_id=1, line_no=1, base_price_minor=BIGINT_MAX, quantity=1, state="DRAFT")
+    def test_safe_money_limits_apply_to_a_line_and_to_the_total(self):
+        at_limit = SimpleNamespace(order_id=1, line_no=1, base_price_minor=MONEY_MAX, quantity=1, state="DRAFT")
         one_more = SimpleNamespace(order_id=1, line_no=2, base_price_minor=1, quantity=1, state="DRAFT")
-        self.assertEqual(line_total(at_limit, []), BIGINT_MAX)
+        self.assertEqual(line_total(at_limit, []), MONEY_MAX)
+        self.assertEqual(totals([at_limit], defaultdict(list), 5000), (MONEY_MAX, (MONEY_MAX + 1) // 2))
         with self.assertRaises(ValidationError):
             totals([at_limit, one_more], defaultdict(list), 0)
         at_limit.quantity = 2

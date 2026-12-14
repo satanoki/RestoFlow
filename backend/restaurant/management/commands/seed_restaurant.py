@@ -6,10 +6,10 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, connection, transaction
 
 from ...models import DiningTable, ItemModifier, ItemModifierGroup, MenuCategory, MenuItem, MenuVariant
+from ...order_queries import MONEY_MAX
 
 
 SEED_DIR = Path(__file__).resolve().parents[4] / "seed_data"
-BIGINT_MAX = 2**63 - 1
 INTEGER_MAX = 2**31 - 1
 SMALLINT_MAX = 2**15 - 1
 
@@ -76,7 +76,7 @@ def read_menu(document):
             category["items"].append(item)
             item["variants"] = []
             variants = read_rows(
-                source_item, "variants", item_context, strings={"name": 100}, integers={"price_minor": (0, BIGINT_MAX)},
+                source_item, "variants", item_context, strings={"name": 100}, integers={"price_minor": (0, MONEY_MAX)},
                 booleans=("is_available",),
             )
             if not variants or (len(variants) == 1 and variants[0][0]["name"] != "Стандартный"):
@@ -93,7 +93,7 @@ def read_menu(document):
                     variant["modifier_groups"].append(group)
                     options = read_rows(
                         source_group, "options", group_context, strings={"name": 100},
-                        integers={"extra_minor": (0, BIGINT_MAX), "max_quantity": (1, SMALLINT_MAX)},
+                        integers={"extra_minor": (0, MONEY_MAX), "max_quantity": (1, SMALLINT_MAX)},
                         booleans=("is_available",),
                     )
                     if not 0 <= group["min_choices"] <= group["max_choices"] <= len(options):

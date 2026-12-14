@@ -494,10 +494,15 @@ class PaymentView(CommandView):
     operation = "close"
 
     @command_schema(s.PaymentInput, s.CloseResponse,
-                    "Проверить итог в копейках, принять оплату и закрыть заказ в POS/Waiter.")
+                    "Принять оплату или закрыть нулевой заказ в POS/Waiter и вернуть итоговый чек. "
+                    "Повтор исходной команды тем же сотрудником в исходном модуле возвращает тот же документ.")
+    @transaction.atomic
     def post(self, request, order_id):
-        return self.run(request, {"order_id": order_id},
-                        lambda order, **data: services.close_order(request.user, order, **data))
+        response = self.run(request, {"order_id": order_id},
+                            lambda order, **data: services.close_order(request.user, order, **data))
+        order = queries.get_order(order_id)
+        response.data = s.CloseResponse({**response.data, "sale": queries.sale_data(order)}).data
+        return response
 
 
 def menu_command(request, model, method, serializer, pk=None):

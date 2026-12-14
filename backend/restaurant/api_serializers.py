@@ -4,7 +4,7 @@ from datetime import date
 from rest_framework import serializers as s
 
 from .models import OrderLine, Payment, SalesOrder
-from .order_queries import BIGINT_MAX, INT_MAX
+from .order_queries import BIGINT_MAX, INT_MAX, MONEY_MAX
 
 
 class StrictInput(s.Serializer):
@@ -76,6 +76,8 @@ class ModifierInput(StrictInput):
 
 class AddLineInput(VersionInput):
     variant_id = Integer(min_value=1, max_value=BIGINT_MAX)
+    expected_unit_minor = Integer(min_value=0, max_value=MONEY_MAX, required=False,
+                                  help_text="Ожидаемая цена единицы с выбранными модификаторами.")
     guest_no = Integer(min_value=1, max_value=INT_MAX, default=1, allow_null=True,
                        help_text="Номер гостя. null обозначает общее блюдо.")
     quantity = Integer(min_value=1, max_value=INT_MAX)
@@ -95,6 +97,8 @@ def unique_modifiers(modifiers):
 
 class EditLineInput(VersionInput):
     variant_id = Integer(min_value=1, max_value=BIGINT_MAX, required=False)
+    expected_unit_minor = Integer(min_value=0, max_value=MONEY_MAX, required=False,
+                                  help_text="Ожидаемая цена единицы с выбранными модификаторами.")
     guest_no = Integer(min_value=1, max_value=INT_MAX, required=False, allow_null=True)
     quantity = Integer(min_value=0, max_value=INT_MAX, required=False)
     course_no = Integer(min_value=0, max_value=3, required=False)
@@ -105,7 +109,7 @@ class EditLineInput(VersionInput):
         return unique_modifiers(modifiers)
 
     def validate(self, attrs):
-        if len(attrs) == 1 or (attrs.get("quantity") == 0 and len(attrs) != 2):
+        if not attrs.keys() - {"version", "expected_unit_minor"} or (attrs.get("quantity") == 0 and len(attrs) != 2):
             raise s.ValidationError("Укажите изменения. Нулевое количество передаётся отдельно для отмены строки.")
         return attrs
 
@@ -157,12 +161,12 @@ class ServeInput(VersionInput):
 
 
 class PaymentInput(VersionInput):
-    expected_total_minor = Integer(min_value=0, max_value=BIGINT_MAX)
+    expected_total_minor = Integer(min_value=0, max_value=MONEY_MAX)
     method = s.ChoiceField(choices=Payment.Method.choices, allow_null=True,
                            help_text="null для закрытия заказа с нулевым итогом.")
-    cash_minor = Integer(min_value=0, max_value=BIGINT_MAX)
-    card_minor = Integer(min_value=0, max_value=BIGINT_MAX)
-    cash_received_minor = Integer(min_value=0, max_value=BIGINT_MAX)
+    cash_minor = Integer(min_value=0, max_value=MONEY_MAX)
+    card_minor = Integer(min_value=0, max_value=MONEY_MAX)
+    cash_received_minor = Integer(min_value=0, max_value=MONEY_MAX)
 
 
 class ErrorResponse(s.Serializer):
@@ -245,11 +249,6 @@ class CourseResponse(CommandResponse):
 
 class BillCommandResponse(CommandResponse):
     total_minor = s.IntegerField()
-
-
-class CloseResponse(BillCommandResponse):
-    change_minor = s.IntegerField()
-    state = s.ChoiceField(choices=[SalesOrder.State.CLOSED])
 
 
 class TableOrderResponse(s.Serializer):
@@ -447,6 +446,12 @@ class SaleResponse(BillResponse):
     payment = RecordedPayment(allow_null=True)
 
 
+class CloseResponse(BillCommandResponse):
+    change_minor = s.IntegerField()
+    state = s.ChoiceField(choices=[SalesOrder.State.CLOSED])
+    sale = SaleResponse()
+
+
 class CategoryFields(StrictInput):
     name = s.CharField(max_length=100)
     sort_order = Integer(min_value=0, max_value=INT_MAX)
@@ -454,7 +459,7 @@ class CategoryFields(StrictInput):
 
 class VariantFields(StrictInput):
     name = s.CharField(max_length=100)
-    price_minor = Integer(min_value=0, max_value=BIGINT_MAX)
+    price_minor = Integer(min_value=0, max_value=MONEY_MAX)
 
 
 class ItemFields(StrictInput):
@@ -472,7 +477,7 @@ class VariantCreate(VariantFields):
 
 class OptionFields(StrictInput):
     name = s.CharField(max_length=100)
-    extra_minor = Integer(min_value=0, max_value=BIGINT_MAX)
+    extra_minor = Integer(min_value=0, max_value=MONEY_MAX)
     max_quantity = Integer(min_value=1, max_value=32767)
 
 

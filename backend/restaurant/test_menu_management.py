@@ -4,7 +4,7 @@ from uuid import uuid4
 from .models import (
     AuditEvent, IdempotentCommand, ItemModifier, ItemModifierGroup, MenuCategory, MenuItem, MenuVariant, OrderLine, LineModifier,
 )
-from .order_queries import BIGINT_MAX
+from .order_queries import MONEY_MAX
 from .test_api import APIBase
 
 
@@ -158,13 +158,13 @@ class MenuTests(APIBase):
         self.assertEqual(AuditEvent.objects.count(), 2)
 
     def test_minimum_price_variant_update_and_exact_limit(self):
-        fields = {"name": self.variant.name, "price_minor": BIGINT_MAX}
+        fields = {"name": self.variant.name, "price_minor": MONEY_MAX}
         self.change("variants", self.variant.pk, fields, 400)
         self.variant.refresh_from_db()
         self.assertEqual(self.variant.price_minor, 1000)
         self.assertFalse(AuditEvent.objects.exists())
         self.assertFalse(IdempotentCommand.objects.exists())
-        self.change("variants", self.variant.pk, dict(fields, price_minor=BIGINT_MAX - 200))
+        self.change("variants", self.variant.pk, dict(fields, price_minor=MONEY_MAX - 200))
         self.assertTrue(self.get(self.office, "/api/menu/").json()[0]["items"][0]["is_orderable"])
         waiter = self.login("WAITER")
         order = self.successful(waiter, "/api/orders/", {"table_id": self.table.pk}, 201)
@@ -174,7 +174,7 @@ class MenuTests(APIBase):
             self.successful(waiter, path, dict(body, modifiers=[{"id": self.modifier.pk, "quantity": quantity}]), code)
 
     def test_minimum_price_optional_and_required_group_creation(self):
-        variant = self.create("variants", {"item_id": self.item.pk, "name": "Предел", "price_minor": BIGINT_MAX})
+        variant = self.create("variants", {"item_id": self.item.pk, "name": "Предел", "price_minor": MONEY_MAX})
         option = {"name": "Соус", "extra_minor": 1, "max_quantity": 2}
         group = {"variant_id": variant, "name": "Добавки", "min_choices": 1, "max_choices": 1, "options": [option]}
         self.create("groups", group, 400)
@@ -185,7 +185,7 @@ class MenuTests(APIBase):
         self.assertTrue(self.get(self.office, "/api/menu/").json()[0]["items"][0]["variants"][1]["is_orderable"])
 
     def test_minimum_price_distinct_choices_across_groups_and_archive(self):
-        self.change("variants", self.variant.pk, {"name": self.variant.name, "price_minor": BIGINT_MAX - 205})
+        self.change("variants", self.variant.pk, {"name": self.variant.name, "price_minor": MONEY_MAX - 205})
         self.create("modifiers", {"group_id": self.group.pk, "name": "Дорогой", "extra_minor": 201, "max_quantity": 1})
         options = [{"name": str(cost), "extra_minor": cost, "max_quantity": 3} for cost in (9, 3, 2)]
         pk = self.create("groups", {"variant_id": self.variant.pk, "name": "Соусы", "min_choices": 2,
@@ -200,7 +200,7 @@ class MenuTests(APIBase):
         self.change("modifiers", self.modifier.pk)
 
     def test_minimum_price_stop_and_restore_without_kitchen_finance(self):
-        self.change("variants", self.variant.pk, {"name": self.variant.name, "price_minor": BIGINT_MAX - 200})
+        self.change("variants", self.variant.pk, {"name": self.variant.name, "price_minor": MONEY_MAX - 200})
         self.create("modifiers", {"group_id": self.group.pk, "name": "Дорогой", "extra_minor": 201, "max_quantity": 1})
         cook = self.login("COOK")
         path = f"/api/menu/modifiers/{self.modifier.pk}/availability/"
@@ -214,7 +214,7 @@ class MenuTests(APIBase):
 
     def test_minimum_price_existing_overflow_and_zero_cost_alternative(self):
         # A configuration saved before B-01 may already exceed the monetary range.
-        MenuVariant.objects.filter(pk=self.variant.pk).update(price_minor=BIGINT_MAX)
+        MenuVariant.objects.filter(pk=self.variant.pk).update(price_minor=MONEY_MAX)
         dish = self.get(self.office, "/api/menu/").json()[0]["items"][0]
         self.assertFalse(dish["is_orderable"])
         self.assertFalse(dish["variants"][0]["is_orderable"])

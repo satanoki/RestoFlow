@@ -5,7 +5,7 @@ from drf_spectacular.generators import SchemaGenerator
 from jsonschema import Draft4Validator
 
 from . import api_serializers as inputs
-from .models import KitchenBatch, MenuVariant, OrderGuest, OrderLine, Payment, SalesOrder
+from .models import AuditEvent, Employee, IdempotentCommand, KitchenBatch, MenuVariant, OrderGuest, OrderLine, Payment, SalesOrder
 from .test_api import APIBase
 
 
@@ -101,6 +101,52 @@ class ContractTests(APIBase):
                 self.assertEqual(response.json()["payment"] is None, total == 0)
                 self.assertEqual(response.json()["subtotal_minor"], total)
                 self.assert_contract(schema, "/api/orders/{order_id}/sale/", "get", response)
+
+    def test_payment_returns_sale_and_replays_only_for_the_executor_in_the_original_module(self):
+        schema = SchemaGenerator().get_schema(public=True)
+        admin = self.login("ADMIN", "POS")
+        waiter = self.login("WAITER", "POS")
+        colleague = Employee.objects.create(username="responsible", display_name="Другой официант",
+                                            pin_lookup="f" * 64, password="!", role="WAITER")
+        endpoint = "/api/orders/{order_id}/payment/"
+        for total, executor, other, history_status in ((1200, admin, waiter, 403), (0, waiter, admin, 404)):
+            with self.subTest(total=total):
+                moment = timezone.now()
+                order = SalesOrder.objects.create(
+                    channel="DINE_IN", table=self.table, responsible=colleague,
+                    responsible_name=colleague.display_name, created_by=colleague, state="OPEN",
+                    created_at=moment, bill_requested_at=moment,
+                )
+                OrderGuest.objects.create(order=order, guest_no=1)
+                KitchenBatch.objects.create(order=order, batch_no=1, sent_by=colleague, sent_at=moment)
+                OrderLine.objects.create(
+                    order=order, line_no=1, guest_no=1, batch_no=1, variant=self.variant,
+                    item_name=self.item.name, variant_name=self.variant.name, base_price_minor=total,
+                    quantity=1, state="SERVED", course_released_at=moment, ready_at=moment, served_at=moment,
+                )
+                path = endpoint.format(order_id=order.pk)
+                key = uuid4()
+                body = {"version": order.version, "expected_total_minor": total, "method": "CASHLESS" if total else None,
+                        "cash_minor": 0, "card_minor": total, "cash_received_minor": 0}
+                closed = self.post(executor, path, body, key=key)
+                self.assertEqual(closed.status_code, 200, closed.data)
+                self.assert_contract(schema, endpoint, "post", closed)
+                sale = closed.json()["sale"]
+                self.assertEqual(sale["sections"][0]["lines"][0]["line_total_minor"], total)
+                self.assertEqual(sale["responsible_name"], colleague.display_name)
+                self.assertEqual(sale["payment"] is None, total == 0)
+                self.assertNotIn("_payment_module", closed.json())
+                self.assertEqual(self.post(executor, path, body, key=key).json(), closed.json())
+                self.assertEqual(self.post(executor, path, body | {"version": order.version + 1}, key=key).status_code, 409)
+                self.assertEqual(self.post(other, path, body, key=key).status_code, 409)
+                self.assertEqual(self.get(executor, f"/api/orders/{order.pk}/sale/").status_code, history_status)
+                self.assertEqual(self.get(executor, f"/api/history/{order.pk}/").status_code, history_status)
+                if total == 0:
+                    self.login("WAITER", "Waiter", client=executor)
+                    self.assertEqual(self.post(executor, path, body, key=key).status_code, 404)
+                self.assertEqual(Payment.objects.filter(order=order).count(), int(total > 0))
+                self.assertEqual(IdempotentCommand.objects.filter(order=order, operation="close").count(), 1)
+                self.assertEqual(AuditEvent.objects.filter(order=order, action="ORDER_CLOSED").count(), 1)
 
     def test_takeaway_and_line_changes_match_contract(self):
         schema = SchemaGenerator().get_schema(public=True)
