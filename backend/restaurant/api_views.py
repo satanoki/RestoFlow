@@ -222,6 +222,17 @@ class CommandView(APIView):
 
 
 @method_decorator(never_cache, name="dispatch")
+class PosWaitersView(APIView):
+    @extend_schema(responses={200: s.PosWaiter(many=True), **READ_ERRORS},
+                   description="Только администратор в POS. Активные официанты для назначения ответственным.")
+    def get(self, request):
+        require_context(request, ADMIN_POS)
+        rows = (Employee.objects.filter(role=Employee.Role.WAITER, is_active=True)
+                .order_by("display_name", "id").values("id", "display_name"))
+        return Response(s.PosWaiter(rows, many=True).data)
+
+
+@method_decorator(never_cache, name="dispatch")
 class OpenTableView(CommandView):
     input_serializer = s.OpenTableInput
     success_status = 201
@@ -237,8 +248,9 @@ class OpenTableView(CommandView):
         orders = queries.open_orders(request.session["work_module"], **incoming.validated_data)
         return Response(s.OrderSummary(orders, many=True).data)
 
-    @command_schema(s.OpenTableInput, s.OpenResponse, "Открыть стол или заказать навынос с channel=TAKEAWAY в POS. "
-                    "Для заказа в зале администратор указывает действующего официанта.", status_code=201)
+    @command_schema(s.OpenTableInput, s.OpenResponse, "Зал (по умолчанию): обязателен table_id. В POS администратор "
+                    "также передаёт responsible_id из GET /api/pos/waiters/. Официант его не передаёт. "
+                    "Навынос доступен только в POS: передайте только channel=TAKEAWAY.", status_code=201)
     def post(self, request):
         def action(order, channel=None, **data):
             if channel == SalesOrder.Channel.TAKEAWAY:
@@ -264,8 +276,9 @@ class LineView(CommandView):
     @command_schema(s.EditLineInput, PolymorphicProxySerializer(
         component_name="LineChangeResponse", serializers=[s.EditLineResponse, s.DeleteLineResponse],
         resource_type_field_name=None,
-    ), "Изменить черновик или перенести целую строку. Нулевое количество отменяет черновик. "
-       "Последний черновик ранее отправленного заказа отменяется командой отмены заказа.")
+    ), "Обязательны version и хотя бы одно изменение. Для отправленной строки разрешён только guest_no. "
+       "Для отмены черновика передайте только version и quantity=0. Последний черновик ранее отправленного "
+       "заказа отменяется командой отмены заказа.")
     def patch(self, request, order_id, line_no):
         return self.run(request, {"order_id": order_id, "line_no": line_no},
                         lambda order, **data: services.update_line(
@@ -561,7 +574,8 @@ class StaffDetailView(StaffView):
         require_context(request, OFFICE)
         return Response(s.StaffResponse(employee_service.get_employee(employee_id)).data)
 
-    @command_schema(s.StaffEditInput, s.StaffReceipt, "Office. Изменить имя, роль или активность сотрудника.")
+    @command_schema(s.StaffEditInput, s.StaffReceipt,
+                    "Office. Передайте хотя бы одно поле из display_name, role, is_active. Остальные сохраняются.")
     def patch(self, request, employee_id):
         return self.change(request, s.StaffEditInput, "employee_updated", employee_id)
 

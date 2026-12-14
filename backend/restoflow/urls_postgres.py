@@ -40,6 +40,7 @@ urlpatterns = [
     path("api/history/", api.HistoryView.as_view(), name="api-history"),
     path("api/history/<int:order_id>/", api.HistoryDetailView.as_view(), name="api-history-detail"),
     path("api/kitchen/batches/<int:order_id>/<int:batch_no>/ticket/", api.TicketView.as_view(), name="api-ticket"),
+    path("api/pos/waiters/", api.PosWaitersView.as_view(), name="api-pos-waiters"),
     path("api/employees/", api.StaffListView.as_view(), name="api-employees"),
     path("api/employees/<int:employee_id>/", api.StaffDetailView.as_view(), name="api-employee"),
     path("api/employees/<int:employee_id>/pin/", api.StaffPinView.as_view(), name="api-employee-pin"),

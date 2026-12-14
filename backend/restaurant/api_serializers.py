@@ -357,6 +357,7 @@ class KitchenLine(s.Serializer):
 
 
 class OrderLineResponse(KitchenLine):
+    variant_id = s.IntegerField(help_text="ID выбранного варианта, сохраняется после архивации.")
     guest_no = s.IntegerField(allow_null=True)
     base_price_minor = s.IntegerField()
     line_total_minor = s.IntegerField()
@@ -506,6 +507,11 @@ class AvailabilityInput(StrictInput):
         if not isinstance(data, Mapping) or set(data) != {"is_available"} or type(data["is_available"]) is not bool:
             raise s.ValidationError({"is_available": "Укажите только логическое значение is_available."})
         return super().to_internal_value(data)
+
+
+class PosWaiter(s.Serializer):
+    id = s.IntegerField()
+    display_name = s.CharField()
 
 
 class StaffResponse(s.Serializer):

@@ -76,7 +76,8 @@ def line_data(line, mods, sent_at=None, *, financial=False, now=None):
     if financial:
         for data, mod in zip(result["modifiers"], mods):
             data["extra_minor"] = mod.extra_minor
-        result.update(base_price_minor=line.base_price_minor, line_total_minor=line_total(line, mods))
+        result.update(variant_id=line.variant_id, base_price_minor=line.base_price_minor,
+                      line_total_minor=line_total(line, mods))
     return result
 
 

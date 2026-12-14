@@ -4,6 +4,7 @@ from django.utils import timezone
 from drf_spectacular.generators import SchemaGenerator
 from jsonschema import Draft4Validator
 
+from . import api_serializers as inputs
 from .models import KitchenBatch, MenuVariant, OrderGuest, OrderLine, Payment, SalesOrder
 from .test_api import APIBase
 
@@ -167,3 +168,39 @@ class ContractTests(APIBase):
             self.assertEqual(response.status_code, 200)
             self.assert_contract(schema, path, "get", response)
         self.assertIn("text/csv", schema["paths"]["/api/reports/sales/csv/"]["get"]["responses"]["200"]["content"])
+
+    def test_command_body_requirements(self):
+        schema = SchemaGenerator().get_schema(public=True)
+        cases = [
+            ("/api/orders/", "post", inputs.OpenTableInput,
+             [{"table_id": 1}, {"table_id": 2, "responsible_id": 5}, {"channel": "DINE_IN", "table_id": 1},
+              {"channel": "DINE_IN", "table_id": 2, "responsible_id": 5}, {"channel": "TAKEAWAY"}],
+             [{}, {"channel": "DINE_IN"}, {"channel": "TAKEAWAY", "table_id": 1},
+              {"channel": "TAKEAWAY", "responsible_id": 4}, {"table_id": 1, "unknown": True}]),
+            ("/api/orders/{order_id}/lines/{line_no}/", "patch", inputs.EditLineInput,
+             [{"version": 1, "guest_no": None}, {"version": 2, "quantity": 0},
+              {"version": 3, "variant_id": 2, "modifiers": [{"id": 4, "quantity": 1}]}],
+             [{}, {"version": 1}, {"quantity": 2}, {"version": 0, "quantity": 2},
+              {"version": 1, "quantity": 0, "comment": "x"}, {"version": 1, "unknown": 1}]),
+            ("/api/employees/{employee_id}/", "patch", inputs.StaffEditInput,
+             [{"is_active": False}, {"role": "COOK"}, {"display_name": "Имя", "is_active": True}],
+             [{}, {"display_name": ""}, {"display_name": "  "}, {"role": "OTHER"}, {"is_active": 1}, {"pin": "0000"}]),
+        ]
+        for path, method, serializer, valid, invalid in cases:
+            with self.subTest(path=path):
+                operation = schema["paths"][path][method]
+                headers = {p["name"]: p["schema"] for p in operation["parameters"]
+                           if p["in"] == "header" and p["required"]}
+                self.assertEqual(headers["Idempotency-Key"]["format"], "uuid")
+                self.assertIn("X-CSRFToken", headers)
+                body = operation["requestBody"]
+                self.assertTrue(body.get("required"))
+                validator = Draft4Validator({"$ref": "#/body", "components": json_schema(schema["components"]),
+                                             "body": json_schema(body["content"]["application/json"]["schema"])})
+                for sample in valid + invalid:
+                    self.assertEqual(serializer(data=sample).is_valid(), sample in valid, sample)
+                    self.assertEqual(validator.is_valid(sample), sample in valid, sample)
+        self.assertIn("variant_id", schema["components"]["schemas"]["OrderLineResponse"]["required"])
+        self.assertNotIn("variant_id", schema["components"]["schemas"]["KitchenLine"]["properties"])
+        self.assert_contract(schema, "/api/pos/waiters/", "get",
+                             self.get(self.login("ADMIN", "POS"), "/api/pos/waiters/"))

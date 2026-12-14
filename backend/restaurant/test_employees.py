@@ -100,3 +100,21 @@ class StaffTests(APIBase):
         self.assertEqual(AuditEvent.objects.filter(action="EMPLOYEE_PIN_RESET").count(), 2)
         Employee.objects.filter(role="ADMIN").update(auth_version=2)
         self.successful(self.office, path, {"pin": "0027"}, 401, key=key)
+
+    def test_pos_waiters_only_active_and_admin_pos(self):
+        path = "/api/pos/waiters/"
+        admin = self.login("ADMIN", "POS")
+        self.assertEqual(self.get(admin, "/api/employees/").status_code, 403)
+        self.assertEqual(self.get(admin, f"/api/employees/{self.waiter.pk}/").status_code, 403)
+        for client in (self.office, self.login("ADMIN", "Kitchen"), self.login("WAITER", "POS"),
+                       self.login("WAITER"), self.login("COOK")):
+            self.assertEqual(self.get(client, path).status_code, 403)
+        self.assertEqual(self.get(self.client, path).status_code, 401)
+        self.assertEqual(self.get(admin, path).json(), [
+            {"id": self.waiter.pk, "display_name": self.waiter.display_name},
+        ])
+        self.edit(self.waiter.pk, {"is_active": False})
+        self.assertEqual(self.get(admin, path).json(), [])
+        self.successful(admin, "/api/orders/", {"table_id": self.table.pk, "responsible_id": self.waiter.pk}, 400)
+        self.edit(self.waiter.pk, {"is_active": True, "role": "COOK"})
+        self.assertEqual(self.get(admin, path).json(), [])
