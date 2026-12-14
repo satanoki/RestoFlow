@@ -130,3 +130,71 @@ class APIBoundaryTests(APIBase):
             for key, value in payload.items():
                 self.assertNotRegex(key, r"price|minor|payment|discount|total|cash|card|change")
                 self.assert_no_finance(value)
+
+    def test_batch_ready_mixed_states_polling_and_replay_scope(self):
+        waiter = self.login("WAITER")
+        cook = self.login("COOK")
+        admin = self.login("ADMIN", "POS")
+        order = self.successful(waiter, "/api/orders/", {"table_id": self.table.pk}, 201)
+        root = f"/api/orders/{order['order_id']}/"
+        queue = "/api/kitchen/batches/"
+        for path in (root, "/api/orders/", "/api/floor/", "/api/menu/", queue):
+            response = self.get(cook if path == queue else waiter, path)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("no-store", response["Cache-Control"])
+        self.assertEqual(self.get(cook, queue).json(), [])
+        version = order["version"]
+        for numbers in ([1, 2, 3, 4, 5, 6], [7]):
+            for number in numbers:
+                line = self.successful(waiter, root + "lines/", {
+                    "version": version, "variant_id": self.variant.pk, "quantity": 1, "comment": str(number),
+                    "course_no": int(number == 3), "modifiers": [{"id": self.modifier.pk, "quantity": 1}],
+                }, 201)
+                version = line["version"]
+            version = self.successful(waiter, root + "batches/", {"version": version, "line_nos": numbers}, 201)["version"]
+        sent = self.get(cook, queue).json()[0]["sent_at"]
+        for number in [4, 5]:
+            version = self.successful(cook, root + f"lines/{number}/ready/", {"version": version})["version"]
+        version = self.successful(waiter, root + "lines/5/serve/",
+                                  {"version": version, "target_state": "SERVED"})["version"]
+        version = self.successful(admin, root + "lines/6/cancel/",
+                                  {"version": version, "reason": "Ошибка"})["version"]
+        path = root + "batches/1/ready/"
+        key = uuid4()
+        data = {"version": version, "line_nos": [2, 1]}
+        for payload, code in [(dict(data, line_nos=[1]), 409), (dict(data, line_nos=[1, 2, 3]), 409),
+                              (dict(data, line_nos=[1, 2, 7]), 409), (dict(data, line_nos=[1, 1]), 400),
+                              (dict(data, version=version - 1), 409), (dict(data, price_minor=12), 400)]:
+            self.assert_no_finance(self.successful(cook, path, payload, code))
+        self.successful(waiter, path, data, 403)
+        self.successful(admin, path, data, 403)
+        self.successful(cook, root + "batches/99/ready/", data, 404)
+        receipt = self.successful(cook, path, data, key=key)
+        self.assert_no_finance(receipt)
+        self.assertEqual(receipt["version"], version + 1)
+        self.assertEqual(receipt["line_nos"], [1, 2])
+        self.assertEqual(self.successful(cook, path, data, key=key), receipt)
+        self.assertEqual(AuditEvent.objects.filter(action="BATCH_READY").count(), 1)
+        self.assertEqual(list(OrderLine.objects.order_by("line_no").values_list("state", flat=True)),
+                         ["READY", "READY", "QUEUED", "READY", "SERVED", "CANCELLED", "QUEUED"])
+        self.assertEqual(self.get(waiter, root).json()["version"], version + 1)
+        pending = self.get(cook, queue).json()
+        self.assertEqual(len(pending), 2)
+        self.assertEqual(pending[0]["sent_at"], sent)
+        self.assert_no_finance(pending)
+        self.successful(cook, path, dict(data, version=version + 1), 409)
+        released = self.successful(waiter, root + "courses/1/release/", {"version": version + 1})
+        done = self.successful(self.login("ADMIN", "Kitchen"), path,
+                               {"version": released["version"], "line_nos": [3]})
+        self.assertEqual([b["batch_no"] for b in self.get(cook, queue).json()], [2])
+        self.successful(admin, root + "cancel/", {"version": done["version"], "reason": "Отказ"})
+        self.assert_no_finance(self.successful(cook, path, data, 404, key=key))
+
+    def test_kitchen_stop_errors_and_replays_are_finance_free(self):
+        cook = self.login("COOK")
+        path = f"/api/menu/variants/{self.variant.pk}/availability/"
+        key = uuid4()
+        for data, status in [({"price_minor": 42}, 400), ({"is_available": False}, 200),
+                             ({"is_available": False}, 200), ({"is_available": True}, 409)]:
+            self.assert_no_finance(self.successful(cook, path, data, status, key=key))
+        self.assert_no_finance(self.get(cook, "/api/menu/").json())

@@ -14,10 +14,13 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import api_serializers as s, dal, order_queries as queries, order_service as services
-from .access import HISTORY, KITCHEN_WORK, ORDER_WORK, require_context
+from . import api_serializers as s, order_queries as queries, order_service as services
+from . import menu_search, menu_service
+from .access import OFFICE, HISTORY, KITCHEN_WORK, ORDER_WORK, require_context
 from .api_errors import Conflict, LoginFailed, PinLoginReporterFilter
-from .models import Employee, OrderLine, SalesOrder
+from .models import (
+    Employee, ItemModifier, ItemModifierGroup, MenuCategory, MenuItem, MenuVariant, OrderLine, SalesOrder,
+)
 
 
 CSRF = OpenApiParameter("X-CSRFToken", OpenApiTypes.STR, OpenApiParameter.HEADER, required=True,
@@ -115,18 +118,28 @@ class LogoutView(APIView):
         return Response(status=204)
 
 
+@method_decorator(never_cache, name="dispatch")
 class MenuView(APIView):
     @extend_schema(
+        parameters=[OpenApiParameter(
+            "q", OpenApiTypes.STR, description="Название блюда по всем категориям, до 160 символов. "
+            "Поддерживаются частичные совпадения, опечатки и раскладка RU/EN.",
+        )],
         responses={200: PolymorphicProxySerializer(
             component_name="CatalogCategory", serializers=[s.MenuCategory, s.KitchenCategory],
             resource_type_field_name=None, many=True,
-        ), **READ_ERRORS}, description="Каталог с доступностью. В Kitchen цены и доплаты исключены.",
+        ), 400: s.ErrorResponse, **READ_ERRORS},
+        description="is_available — собственный флаг, is_orderable — возможность заказа. В Kitchen без цен и доплат.",
     )
     def get(self, request):
         serializer = s.KitchenCategory if request.session["work_module"] == "Kitchen" else s.MenuCategory
-        return Response(serializer(dal.catalog(), many=True).data)
+        query = request.query_params.get("q", "")
+        if len(query) > 160:
+            raise ValidationError({"q": "Не более 160 символов."})
+        return Response(serializer(menu_search.search(menu_service.catalog(), query), many=True).data)
 
 
+@method_decorator(never_cache, name="dispatch")
 class FloorView(APIView):
     @extend_schema(
         responses={200: s.FloorResponse(many=True), 400: s.ErrorResponse, **READ_ERRORS},
@@ -141,6 +154,7 @@ class FloorView(APIView):
         return Response(s.FloorResponse(queries.floor_data(request.user, value == "true"), many=True).data)
 
 
+@method_decorator(never_cache, name="dispatch")
 class OrderView(APIView):
     @extend_schema(responses={200: s.OrderResponse, **READ_ERRORS},
                    description="Открытые заказы в POS/Waiter; закрытые и отменённые — по правам истории.")
@@ -153,6 +167,7 @@ class OrderView(APIView):
         return Response(s.OrderResponse(queries.order_details(order)).data)
 
 
+@method_decorator(never_cache, name="dispatch")
 class KitchenView(APIView):
     @extend_schema(responses={200: s.KitchenBatchResponse(many=True), **READ_ERRORS},
                    description="Активные партии повару и администратору в Kitchen, без финансов.")
@@ -171,6 +186,21 @@ class SaleView(APIView):
         return Response(s.SaleResponse(queries.sale_data(order)).data)
 
 
+def command_input(request, serializer):
+    header = request.headers.get("Idempotency-Key", "")
+    try:
+        key = UUID(header)
+        if str(key) != header.lower():
+            raise ValueError
+    except ValueError as error:
+        raise ValidationError({"idempotency_key": "Укажите UUID в заголовке Idempotency-Key."}) from error
+    data = request.query_params if request.method == "DELETE" else request.data
+    incoming = serializer(data=data)
+    incoming.is_valid(raise_exception=True)
+    payload = incoming.validated_data
+    return key, payload
+
+
 class CommandView(APIView):
     roles = ORDER_WORK
     input_serializer = s.VersionInput
@@ -180,17 +210,7 @@ class CommandView(APIView):
     def run(self, request, target, action, *, input_serializer=None, authorize=None, operation=None):
         require_context(request, self.roles)
         module = request.session["work_module"]
-        header = request.headers.get("Idempotency-Key", "")
-        try:
-            key = UUID(header)
-            if str(key) != header.lower():
-                raise ValueError
-        except ValueError as error:
-            raise ValidationError({"idempotency_key": "Укажите UUID в заголовке Idempotency-Key."}) from error
-        data = request.query_params if request.method == "DELETE" else request.data
-        incoming = (input_serializer or self.input_serializer)(data=data)
-        incoming.is_valid(raise_exception=True)
-        payload = incoming.validated_data
+        key, payload = command_input(request, input_serializer or self.input_serializer)
         status, receipt = services.execute(
             request.user, module, operation or self.operation, key, target, payload,
             lambda order: action(order, **payload), self.success_status, authorize=authorize,
@@ -198,6 +218,7 @@ class CommandView(APIView):
         return Response(receipt, status=status)
 
 
+@method_decorator(never_cache, name="dispatch")
 class OpenTableView(CommandView):
     input_serializer = s.OpenTableInput
     success_status = 201
@@ -376,6 +397,18 @@ class CourseView(CommandView):
                         lambda order, **data: services.release_course(order, course_no=course_no, **data))
 
 
+class BatchReadyView(CommandView):
+    roles = KITCHEN_WORK
+    operation = "batch_ready"
+    input_serializer = s.BatchReadyInput
+
+    @command_schema(s.BatchReadyInput, s.BatchResponse,
+                    "Kitchen. Передайте все номера QUEUED с выпущенным курсом одной партии и версию заказа.")
+    def post(self, request, order_id, batch_no):
+        return self.run(request, {"order_id": order_id, "batch_no": batch_no},
+                        lambda order, version, line_nos: services.ready_batch(order, version, batch_no, line_nos))
+
+
 class ReadyView(CommandView):
     roles = KITCHEN_WORK
     operation = "ready"
@@ -438,3 +471,44 @@ class PaymentView(CommandView):
     def post(self, request, order_id):
         return self.run(request, {"order_id": order_id},
                         lambda order, **data: services.close_order(request.user, order, **data))
+
+
+def menu_command(request, model, method, serializer, pk=None):
+    allowed = OFFICE | KITCHEN_WORK if method == "availability" else OFFICE
+    require_context(request, allowed)
+    key, payload = command_input(request, serializer)
+    status, receipt = menu_service.execute(request.user, model, method, key, pk, payload)
+    return Response(receipt, status=status)
+
+
+def office_views(model, create, update, label):
+    class Collection(APIView):
+        @command_schema(create, s.MenuReceipt, f"Office. Создать объект меню ({label}).", status_code=201)
+        def post(self, request):
+            return menu_command(request, model, "create", create)
+
+    class Detail(APIView):
+        @command_schema(update, s.MenuReceipt, f"Office. Изменить объект меню ({label}).")
+        def put(self, request, object_id):
+            return menu_command(request, model, "update", update, object_id)
+
+        @command_schema(None, s.MenuReceipt, f"Office. Архивировать объект меню ({label}) без удаления истории.")
+        def delete(self, request, object_id):
+            return menu_command(request, model, "archive", s.StrictInput, object_id)
+
+    return Collection.as_view(), Detail.as_view()
+
+
+category_create, category_detail = office_views(MenuCategory, s.CategoryFields, s.CategoryFields, "категория")
+item_create, item_detail = office_views(MenuItem, s.ItemCreate, s.ItemFields, "блюдо с первым вариантом")
+variant_create, variant_detail = office_views(MenuVariant, s.VariantCreate, s.VariantFields, "вариант")
+group_create, group_detail = office_views(ItemModifierGroup, s.GroupCreate, s.GroupFields, "группа модификаторов")
+option_create, option_detail = office_views(ItemModifier, s.OptionCreate, s.OptionFields, "модификатор")
+
+
+class AvailabilityView(APIView):
+    model = None
+
+    @command_schema(s.AvailabilityInput, s.MenuReceipt, "Kitchen или Office. Установить собственный флаг доступности.")
+    def post(self, request, object_id):
+        return menu_command(request, self.model, "availability", s.AvailabilityInput, object_id)

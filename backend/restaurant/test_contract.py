@@ -124,3 +124,28 @@ class ContractTests(APIBase):
             self.assertEqual(response.status_code, 200)
             self.assert_contract(schema, "/api/orders/{order_id}/lines/{line_no}/", "patch", response)
         self.assert_contract(schema, "/api/orders/{order_id}/", "get", self.get(pos, root))
+
+    def test_office_availability_and_batch_contracts(self):
+        schema = SchemaGenerator().get_schema(public=True)
+        office = self.login("ADMIN", "Office")
+        cook = self.login("COOK")
+        waiter = self.login("WAITER")
+        path = "/api/menu/categories/"
+        created = self.post(office, path, {"name": "Чай", "sort_order": 5})
+        self.assertEqual(created.status_code, 201)
+        self.assert_contract(schema, path, "post", created)
+        path = "/api/menu/modifiers/{object_id}/availability/"
+        for payload in ({"is_available": True}, {"extra_minor": 1}):
+            response = self.post(cook, path.format(object_id=self.modifier.pk), payload)
+            self.assert_contract(schema, path, "post", response)
+        order = self.successful(waiter, "/api/orders/", {"table_id": self.table.pk}, 201)
+        root = f"/api/orders/{order['order_id']}/"
+        line = self.successful(waiter, root + "lines/", {
+            "version": order["version"], "variant_id": self.variant.pk, "quantity": 1,
+            "modifiers": [{"id": self.modifier.pk, "quantity": 1}],
+        }, 201)
+        body = {"version": line["version"], "line_nos": [line["line_no"]]}
+        batch = self.successful(waiter, root + "batches/", body, 201)
+        ready = self.post(cook, root + "batches/1/ready/", dict(body, version=batch["version"]))
+        self.assertEqual(ready.status_code, 200)
+        self.assert_contract(schema, "/api/orders/{order_id}/batches/{batch_no}/ready/", "post", ready)

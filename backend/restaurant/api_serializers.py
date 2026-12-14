@@ -143,6 +143,13 @@ class SendBatchInput(VersionInput):
         return sorted(numbers)
 
 
+class BatchReadyInput(SendBatchInput):
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping) and data.keys() - self.fields.keys():
+            raise s.ValidationError({"detail": "Допустимы только version и line_nos."})
+        return super().to_internal_value(data)
+
+
 class ServeInput(VersionInput):
     target_state = s.ChoiceField(choices=[OrderLine.State.SERVED, OrderLine.State.READY],
                                  help_text="SERVED — подача, READY — исправление до расчёта.")
@@ -287,6 +294,7 @@ class MenuGroup(KitchenGroup):
 
 
 class KitchenVariant(s.Serializer):
+    is_orderable = s.BooleanField()
     id = s.IntegerField()
     name = s.CharField()
     is_available = s.BooleanField()
@@ -299,6 +307,7 @@ class MenuVariant(KitchenVariant):
 
 
 class KitchenItem(s.Serializer):
+    is_orderable = s.BooleanField()
     id = s.IntegerField()
     name = s.CharField()
     is_available = s.BooleanField()
@@ -434,3 +443,65 @@ class RecordedPayment(s.Serializer):
 class SaleResponse(BillResponse):
     closed_at = s.DateTimeField()
     payment = RecordedPayment(allow_null=True)
+
+
+class CategoryFields(StrictInput):
+    name = s.CharField(max_length=100)
+    sort_order = Integer(min_value=0, max_value=INT_MAX)
+
+
+class VariantFields(StrictInput):
+    name = s.CharField(max_length=100)
+    price_minor = Integer(min_value=0, max_value=BIGINT_MAX)
+
+
+class ItemFields(StrictInput):
+    name = s.CharField(max_length=160)
+    category_id = Integer(min_value=1, max_value=BIGINT_MAX)
+
+
+class ItemCreate(ItemFields):
+    variant = VariantFields()
+
+
+class VariantCreate(VariantFields):
+    item_id = Integer(min_value=1, max_value=BIGINT_MAX)
+
+
+class OptionFields(StrictInput):
+    name = s.CharField(max_length=100)
+    extra_minor = Integer(min_value=0, max_value=BIGINT_MAX)
+    max_quantity = Integer(min_value=1, max_value=32767)
+
+
+class OptionCreate(OptionFields):
+    group_id = Integer(min_value=1, max_value=BIGINT_MAX)
+
+
+class GroupFields(StrictInput):
+    name = s.CharField(max_length=100)
+    min_choices = Integer(min_value=0, max_value=32767)
+    max_choices = Integer(min_value=0, max_value=32767)
+
+    def validate(self, attrs):
+        if attrs["min_choices"] > attrs["max_choices"]:
+            raise s.ValidationError("Минимум превышает максимум.")
+        return attrs
+
+
+class GroupCreate(GroupFields):
+    variant_id = Integer(min_value=1, max_value=BIGINT_MAX)
+    options = OptionFields(many=True, required=False)
+
+
+class MenuReceipt(s.Serializer):
+    id = s.IntegerField()
+
+
+class AvailabilityInput(StrictInput):
+    is_available = s.BooleanField()
+
+    def to_internal_value(self, data):
+        if not isinstance(data, Mapping) or set(data) != {"is_available"} or type(data["is_available"]) is not bool:
+            raise s.ValidationError({"is_available": "Укажите только логическое значение is_available."})
+        return super().to_internal_value(data)

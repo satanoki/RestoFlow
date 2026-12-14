@@ -28,8 +28,7 @@ def line_audit_state(order_id, line_no):
     return line
 
 
-@transaction.atomic
-def execute(actor, module, operation, key, target, payload, action, status_code, *, authorize=None):
+def begin_command(actor, operation, key, target, payload):
     encoded = json.dumps([target, payload], sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
     request_hash = sha256(encoded).hexdigest()
     dal.lock_command(actor.pk, operation, key)
@@ -37,6 +36,25 @@ def execute(actor, module, operation, key, target, payload, action, status_code,
         command = dal.get_receipt(actor.pk, operation, key)
     except IdempotentCommand.DoesNotExist:
         command = None
+    return command, request_hash
+
+
+def record_command(actor, operation, key, request_hash, status_code, receipt, *,
+                   order=None, action_name, subject_type, subject, before, after, reason=None):
+    AuditEvent.objects.create(
+        actor=actor, order=order, action=action_name, subject_type=subject_type, subject_ref=str(subject),
+        reason=reason, before_state=before, after_state=after,
+    )
+    IdempotentCommand.objects.create(
+        actor=actor, operation=operation, request_key=key, request_hash=request_hash,
+        order=order, status_code=status_code, receipt=receipt,
+    )
+    return status_code, receipt
+
+
+@transaction.atomic
+def execute(actor, module, operation, key, target, payload, action, status_code, *, authorize=None):
+    command, request_hash = begin_command(actor, operation, key, target, payload)
     order_id = target.get("order_id")
     if order_id is None and command:
         order_id = command.order_id
@@ -63,24 +81,22 @@ def execute(actor, module, operation, key, target, payload, action, status_code,
             "responsible_id": order.responsible_id, "responsible_name": order.responsible_name,
             "discount_bp": order.discount_bp,
         }
+        if operation == "batch_ready":
+            before.update(batch_no=target["batch_no"], line_nos=payload["line_nos"], line_state=OrderLine.State.QUEUED)
         if "line_no" in target:
             before["line"] = line_audit_state(order.pk, target["line_no"])
     order, extra, subject_type, subject, action_name = action(order)
     receipt = {"order_id": order.pk, "version": order.version, **extra}
     after = {"version": order.version, **extra}
+    if operation == "batch_ready":
+        after["line_state"] = OrderLine.State.READY
     if subject_type == "line":
         after["line"] = line_audit_state(order.pk, subject)
         if extra.get("line_no") != subject:
             after["result_line"] = line_audit_state(order.pk, extra["line_no"])
-    AuditEvent.objects.create(
-        actor=actor, order=order, action=action_name, subject_type=subject_type, subject_ref=str(subject),
-        reason=payload.get("reason"), before_state=before, after_state=after,
-    )
-    IdempotentCommand.objects.create(
-        actor=actor, operation=operation, request_key=key, request_hash=request_hash,
-        order=order, status_code=status_code, receipt=receipt,
-    )
-    return status_code, receipt
+    return record_command(actor, operation, key, request_hash, status_code, receipt, order=order,
+                          action_name=action_name, subject_type=subject_type, subject=subject,
+                          before=before, after=after, reason=payload.get("reason"))
 
 
 def active_waiter(responsible_id):
@@ -498,6 +514,25 @@ def get_line(order, line_no):
         return dal.get_line(order.pk, line_no)
     except OrderLine.DoesNotExist as error:
         raise NotFound("Строка не найдена.") from error
+
+
+def ready_batch(order, version, batch_no, line_nos):
+    require_open_order(order, version)
+    if not 1 <= batch_no <= INT_MAX:
+        raise NotFound("Партия не найдена.")
+    try:
+        dal.get_batch(order.pk, batch_no)
+    except KitchenBatch.DoesNotExist as error:
+        raise NotFound("Партия не найдена.") from error
+    eligible = dal.order_lines(order.pk).filter(
+        batch_no=batch_no, state=OrderLine.State.QUEUED, course_released_at__isnull=False,
+    )
+    numbers = list(eligible.values_list("line_no", flat=True))
+    if not numbers or numbers != line_nos:
+        raise Conflict("Обновите состав доступных строк партии.")
+    eligible.update(state=OrderLine.State.READY, ready_at=timezone.now())
+    advance(order)
+    return order, {"batch_no": batch_no, "line_nos": numbers}, "batch", batch_no, "BATCH_READY"
 
 
 def change_line(order, version, line_no, target, expected):

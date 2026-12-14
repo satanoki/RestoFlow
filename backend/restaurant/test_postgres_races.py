@@ -55,11 +55,11 @@ class PostgreSQLOrderFixture(TransactionTestCase):
             )
         return order
 
-    def client_as(self, actor):
+    def client_as(self, actor, module="Waiter"):
         client = APIClient(enforce_csrf_checks=True)
         client.force_login(actor, backend=BACKEND)
         session = client.session
-        session.update({"auth_version": actor.auth_version, "work_module": "Waiter"})
+        session.update({"auth_version": actor.auth_version, "work_module": module})
         session.save()
         csrf = client.get("/api/auth/csrf/", secure=True).json()["csrf_token"]
         client.credentials(HTTP_X_CSRFTOKEN=csrf, HTTP_REFERER="https://testserver/")
@@ -86,7 +86,7 @@ class PostgreSQLRaceTests(PostgreSQLOrderFixture):
         self.assertIn(self.repeats, range(1, 21))
         self.timings = []
 
-    def run_race(self, lock_name, clients, path, bodies, keys, *, second_path=None):
+    def run_race(self, lock_name, clients, path, bodies, keys, *, second_path=None, delete_first=False):
         first_locked = Event()
         second_entered = Event()
         release = Event()
@@ -115,7 +115,10 @@ class PostgreSQLRaceTests(PostgreSQLOrderFixture):
             started = perf_counter()
             try:
                 request_path = second_path if slot == 1 and second_path is not None else path
-                response = self.command(clients[slot], request_path, bodies[slot], keys[slot])
+                if delete_first and slot == 0:
+                    response = clients[slot].delete(request_path, secure=True, HTTP_IDEMPOTENCY_KEY=str(keys[slot]))
+                else:
+                    response = self.command(clients[slot], request_path, bodies[slot], keys[slot])
                 return response, (perf_counter() - started) * 1000
             finally:
                 connections.close_all()
@@ -297,6 +300,55 @@ class PostgreSQLRaceTests(PostgreSQLOrderFixture):
 
     def test_payment_with_distinct_uuids(self):
         self.payment_race(same_key=False)
+
+    def admin_client(self, module):
+        admin = self.actors[1]
+        admin.role = "ADMIN"
+        admin.save(update_fields=["role"])
+        return self.client_as(admin, module)
+
+    def test_stop_and_send_in_both_lock_orders(self):
+        waiter = self.client_as(self.actors[0])
+        kitchen = self.admin_client("Kitchen")
+        stop = f"/api/menu/variants/{self.variant.pk}/availability/"
+        for index in range(2):
+            order = self.order(self.table(index), "draft")
+            send = f"/api/orders/{order.pk}/batches/"
+            requests = [(waiter, send, {"version": 1, "line_nos": [1]}), (kitchen, stop, {"is_available": False})]
+            if index:
+                self.expect(self.command(kitchen, stop, {"is_available": True}, uuid4()), 200)
+                requests.reverse()
+            clients, paths, bodies = zip(*requests)
+            responses = self.run_race("lock_menu_items", clients, paths[0], bodies, [uuid4(), uuid4()],
+                                      second_path=paths[1])
+            self.assertEqual([r.status_code for r in responses], [200, 409] if index else [201, 200])
+            self.assertEqual(OrderLine.objects.get(order=order).state, "DRAFT" if index else "QUEUED")
+            self.assertEqual(KitchenBatch.objects.filter(order=order).count(), 0 if index else 1)
+
+    def test_archive_before_add(self):
+        order = self.order(self.table(0))
+        data = {"version": 1, "variant_id": self.variant.pk, "quantity": 1}
+        responses = self.run_race("lock_menu_items", [self.admin_client("Office"), self.client_as(self.actors[0])],
+                                  f"/api/menu/items/{self.variant.item_id}/", [None, data], [uuid4(), uuid4()],
+                                  second_path=f"/api/orders/{order.pk}/lines/", delete_first=True)
+        self.expect(responses[0], 200)
+        self.expect(responses[1], 400)
+        self.assertFalse(OrderLine.objects.exists())
+
+    def test_batch_ready_against_single_ready(self):
+        order = self.order(self.table(0), "draft")
+        root = f"/api/orders/{order.pk}/"
+        body = {"version": 1, "line_nos": [1]}
+        batch = self.expect(self.command(self.client_as(self.actors[0]), root + "batches/", body, uuid4()), 201)
+        clients = [self.admin_client("Kitchen"), self.admin_client("Kitchen")]
+        version = {"version": batch["version"]}
+        responses = self.run_race("lock_order", clients, root + "batches/1/ready/",
+                                  [dict(version, line_nos=[1]), version], [uuid4(), uuid4()],
+                                  second_path=root + "lines/1/ready/")
+        self.expect(responses[0], 200)
+        self.expect(responses[1], 409)
+        self.assertEqual(OrderLine.objects.get().state, "READY")
+        self.assert_one_command(order, "batch_ready", "BATCH_READY", self.actors[1])
 
 
 class PostgreSQLRollbackTests(PostgreSQLOrderFixture):
