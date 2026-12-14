@@ -28,6 +28,12 @@ OFFICE = {(Employee.Role.ADMIN, "Office")}
 HISTORY = OFFICE | {(Employee.Role.WAITER, "POS"), (Employee.Role.WAITER, "Waiter")}
 
 
+def require_current_access(actor):
+    if not Employee.objects.filter(pk=actor.pk, is_active=True, role=actor.role,
+                                   auth_version=actor.auth_version).exists():
+        raise PermissionDenied("Права изменились. Войдите заново.")
+
+
 def require_context(request, allowed):
     if (request.user.role, request.session.get("work_module")) not in allowed:
         raise PermissionDenied("Операция недоступна в этой роли и рабочем модуле.")

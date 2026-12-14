@@ -6,6 +6,7 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from . import dal
+from .access import require_current_access
 from .api_errors import Conflict
 from .models import (
     AuditEvent, Employee, IdempotentCommand, KitchenBatch, LineModifier, MenuVariant,
@@ -70,6 +71,7 @@ def execute(actor, module, operation, key, target, payload, action, status_code,
         if authorize:
             authorize(order)
     if command:
+        require_current_access(actor)
         if command.request_hash != request_hash:
             raise Conflict("Этот UUID уже использован для другого запроса.")
         return command.status_code, command.receipt
@@ -100,8 +102,8 @@ def execute(actor, module, operation, key, target, payload, action, status_code,
 
 
 def active_waiter(responsible_id):
-    responsible = Employee.objects.filter(pk=responsible_id, role=Employee.Role.WAITER, is_active=True).first()
-    if responsible is None:
+    responsible = dal.lock_employee(responsible_id)
+    if not responsible or not responsible.is_active or responsible.role != Employee.Role.WAITER:
         raise ValidationError({"responsible_id": "Укажите действующего официанта."})
     return responsible
 
@@ -121,7 +123,8 @@ def open_table(actor, table_id, responsible_id=None):
     if actor.role == Employee.Role.WAITER:
         if responsible_id is not None:
             raise ValidationError({"responsible_id": "Официант назначается автоматически."})
-        responsible = actor
+        responsible = active_waiter(actor.pk)
+        require_current_access(actor)
     else:
         responsible = active_waiter(responsible_id)
     if SalesOrder.objects.filter(table_id=table_id, state=SalesOrder.State.OPEN).exists():

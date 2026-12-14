@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from datetime import date
 
 from rest_framework import serializers as s
 
@@ -505,3 +506,133 @@ class AvailabilityInput(StrictInput):
         if not isinstance(data, Mapping) or set(data) != {"is_available"} or type(data["is_available"]) is not bool:
             raise s.ValidationError({"is_available": "Укажите только логическое значение is_available."})
         return super().to_internal_value(data)
+
+
+class StaffResponse(s.Serializer):
+    id = s.IntegerField()
+    display_name = s.CharField()
+    role = s.ChoiceField(choices=("WAITER", "COOK", "ADMIN"))
+    is_active = s.BooleanField()
+
+
+class StaffReceipt(s.Serializer):
+    id = s.IntegerField()
+
+
+class StaffPinInput(StrictInput):
+    pin = Pin(r"^[0-9]{4}\Z", min_length=4, max_length=4, trim_whitespace=False, write_only=True,
+              style={"input_type": "password"})
+
+
+class StaffCreateInput(StaffPinInput):
+    display_name = s.CharField(max_length=150)
+    role = s.ChoiceField(choices=("WAITER", "COOK", "ADMIN"))
+
+
+class StaffEditInput(StrictInput):
+    display_name = s.CharField(max_length=150, required=False)
+    role = s.ChoiceField(choices=("WAITER", "COOK", "ADMIN"), required=False)
+    is_active = s.BooleanField(required=False)
+
+    def validate(self, attrs):
+        if not attrs or ("is_active" in attrs and type(self.initial_data["is_active"]) is not bool):
+            raise s.ValidationError("Проверьте поля сотрудника.")
+        return attrs
+
+
+class DateRangeInput(StrictInput):
+    start = s.DateField(required=False)
+    end = s.DateField(required=False)
+
+    def validate(self, attrs):
+        start, end = attrs.get("start"), attrs.get("end")
+        if (start is None) != (end is None) or (start and (start > end or end == date.max or start == date.min)):
+            raise s.ValidationError("Укажите допустимые начальную и конечную даты периода.")
+        return attrs
+
+
+class HistoryInput(DateRangeInput):
+    order_id = s.IntegerField(min_value=1, max_value=BIGINT_MAX, required=False)
+    table_id = s.IntegerField(min_value=1, max_value=BIGINT_MAX, required=False)
+    responsible_id = s.IntegerField(min_value=1, max_value=BIGINT_MAX, required=False)
+    state = s.ChoiceField(choices=("CLOSED", "CANCELLED"), required=False)
+
+
+class HistoryRow(OrderSummary):
+    closed_at = s.DateTimeField(allow_null=True)
+    cancelled_at = s.DateTimeField(allow_null=True)
+    closed_total_minor = s.IntegerField(allow_null=True)
+
+
+class HistoryDetail(OrderResponse):
+    closed_at = s.DateTimeField(allow_null=True)
+    cancelled_at = s.DateTimeField(allow_null=True)
+    payment = RecordedPayment(allow_null=True)
+
+
+class ReportInput(DateRangeInput):
+    period = s.ChoiceField(choices=("today", "yesterday", "week", "month"), required=False)
+
+    def validate(self, attrs):
+        super().validate(attrs)
+        if "period" in attrs and "start" in attrs:
+            raise s.ValidationError("Выберите период или пару дат.")
+        return attrs
+
+
+class ChartRow(s.Serializer):
+    bucket = s.CharField()
+    revenue_minor = s.IntegerField()
+
+
+class EmployeeSales(s.Serializer):
+    employee_id = s.IntegerField()
+    name = s.CharField()
+    sales = s.IntegerField()
+    revenue_minor = s.IntegerField()
+
+
+class DishSales(s.Serializer):
+    item_id = s.IntegerField()
+    name = s.CharField()
+    quantity = s.IntegerField()
+
+
+class SalesReport(s.Serializer):
+    start = s.DateField()
+    end = s.DateField()
+    revenue_minor = s.IntegerField()
+    sales = s.IntegerField()
+    guests = s.IntegerField()
+    average_minor = s.IntegerField()
+    cash_minor = s.IntegerField()
+    card_minor = s.IntegerField()
+    cash_bp = s.IntegerField()
+    card_bp = s.IntegerField()
+    discount_minor = s.IntegerField()
+    cancelled_minor = s.IntegerField()
+    chart = ChartRow(many=True)
+    employees = EmployeeSales(many=True)
+    dishes = DishSales(many=True)
+
+
+class AuditInput(DateRangeInput):
+    actor_id = s.IntegerField(min_value=1, max_value=BIGINT_MAX, required=False)
+    order_id = s.IntegerField(min_value=1, max_value=BIGINT_MAX, required=False)
+    action = s.CharField(max_length=48, required=False)
+    subject_type = s.CharField(max_length=48, required=False)
+    subject_ref = s.CharField(max_length=100, required=False)
+
+
+class AuditResponse(s.Serializer):
+    id = s.IntegerField()
+    occurred_at = s.DateTimeField()
+    actor_id = s.IntegerField()
+    actor_name = s.CharField()
+    order_id = s.IntegerField(allow_null=True)
+    action = s.CharField()
+    subject_type = s.CharField()
+    subject_ref = s.CharField()
+    reason = s.CharField(allow_null=True)
+    before_state = s.DictField(allow_null=True)
+    after_state = s.DictField(allow_null=True)

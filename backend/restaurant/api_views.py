@@ -11,11 +11,12 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
 from rest_framework.exceptions import NotFound, ParseError, ValidationError
 from rest_framework.permissions import AllowAny
+from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import api_serializers as s, order_queries as queries, order_service as services
-from . import menu_search, menu_service
+from . import audit_queries, employee_service, history_queries, menu_search, menu_service, report_csv, report_service
 from .access import OFFICE, HISTORY, KITCHEN_WORK, ORDER_WORK, require_context
 from .api_errors import Conflict, LoginFailed, PinLoginReporterFilter
 from .models import (
@@ -37,8 +38,10 @@ DELETE_VERSION = OpenApiParameter("version", OpenApiTypes.INT, required=True,
 
 
 def command_schema(request, response, description, *, status_code=200):
-    return extend_schema(request=request, responses={status_code: response, **WRITE_ERRORS},
-                         parameters=[CSRF, UUID_HEADER], description=description)
+    responses = {status_code: response, **WRITE_ERRORS}
+    if request in (s.StaffCreateInput, s.StaffPinInput):
+        responses[503] = s.ErrorResponse
+    return extend_schema(request=request, responses=responses, parameters=[CSRF, UUID_HEADER], description=description)
 
 
 def employee_data(request):
@@ -176,13 +179,13 @@ class KitchenView(APIView):
         return Response(s.KitchenBatchResponse(queries.kitchen_data(), many=True).data)
 
 
+@method_decorator(never_cache, name="dispatch")
 class SaleView(APIView):
     @extend_schema(responses={200: s.SaleResponse, **READ_ERRORS},
                    description="Закрытая продажа. Администратор в Office, официант для своего заказа в POS/Waiter.")
     def get(self, request, order_id):
         require_context(request, HISTORY)
-        order = queries.get_order(order_id)
-        queries.require_order_scope(order, request.user, request.session["work_module"])
+        order = history_queries.history_order(request.user, request.session["work_module"], order_id)
         return Response(s.SaleResponse(queries.sale_data(order)).data)
 
 
@@ -433,6 +436,7 @@ class ServeView(CommandView):
         return self.run(request, {"order_id": order_id, "line_no": line_no}, action)
 
 
+@method_decorator(never_cache, name="dispatch")
 class BillView(CommandView):
     operation = "request_bill"
 
@@ -512,3 +516,151 @@ class AvailabilityView(APIView):
     @command_schema(s.AvailabilityInput, s.MenuReceipt, "Kitchen или Office. Установить собственный флаг доступности.")
     def post(self, request, object_id):
         return menu_command(request, self.model, "availability", s.AvailabilityInput, object_id)
+
+
+@method_decorator(never_cache, name="dispatch")
+@method_decorator(sensitive_post_parameters(), name="dispatch")
+class StaffView(APIView):
+    @sensitive_variables()
+    def dispatch(self, request, *args, **kwargs):
+        request.exception_reporter_filter = PinLoginReporterFilter()
+        try:
+            return super().dispatch(request, *args, **kwargs)
+        except Exception as error:
+            failure = RuntimeError(f"Unexpected staff operation failure ({type(error).__name__}).")
+            failure = failure.with_traceback(error.__traceback__)
+        raise failure
+
+    @sensitive_variables()
+    def change(self, request, serializer, operation, pk=None):
+        require_context(request, OFFICE)
+        try:
+            key, data = command_input(request, serializer)
+        except (ValidationError, ParseError):
+            raise ValidationError("Проверьте поля сотрудника и UUID команды.") from None
+        status, receipt = employee_service.execute(request.user, operation, key, pk, data)
+        return Response(receipt, status=status)
+
+
+class StaffListView(StaffView):
+    @extend_schema(responses={200: s.StaffResponse(many=True), **READ_ERRORS}, description="Office. Сотрудники.")
+    def get(self, request):
+        require_context(request, OFFICE)
+        employees = Employee.objects.order_by("id").only("id", "display_name", "role", "is_active")
+        return Response(s.StaffResponse(employees, many=True).data)
+
+    @command_schema(s.StaffCreateInput, s.StaffReceipt, "Office. Создать сотрудника с PIN из четырёх цифр.",
+                    status_code=201)
+    def post(self, request):
+        return self.change(request, s.StaffCreateInput, "employee_created")
+
+
+class StaffDetailView(StaffView):
+    @extend_schema(responses={200: s.StaffResponse, **READ_ERRORS}, description="Office. Карточка сотрудника.")
+    def get(self, request, employee_id):
+        require_context(request, OFFICE)
+        return Response(s.StaffResponse(employee_service.get_employee(employee_id)).data)
+
+    @command_schema(s.StaffEditInput, s.StaffReceipt, "Office. Изменить имя, роль или активность сотрудника.")
+    def patch(self, request, employee_id):
+        return self.change(request, s.StaffEditInput, "employee_updated", employee_id)
+
+
+class StaffPinView(StaffView):
+    @command_schema(s.StaffPinInput, s.StaffReceipt, "Office. Сбросить PIN и отозвать прежние сеансы.")
+    def post(self, request, employee_id):
+        return self.change(request, s.StaffPinInput, "employee_pin_reset", employee_id)
+
+
+def query_input(request, serializer):
+    incoming = serializer(data=request.query_params)
+    incoming.is_valid(raise_exception=True)
+    return incoming.validated_data
+
+
+@method_decorator(never_cache, name="dispatch")
+class HistoryView(APIView):
+    @extend_schema(parameters=[s.HistoryInput], responses={200: s.HistoryRow(many=True), 400: s.ErrorResponse,
+                                                          **READ_ERRORS},
+                   description="История по времени закрытия или отмены. Office — все, официант — свои.")
+    def get(self, request):
+        require_context(request, HISTORY)
+        rows = history_queries.history(request.user, request.session["work_module"],
+                                       **query_input(request, s.HistoryInput))
+        return Response(s.HistoryRow(rows, many=True).data)
+
+
+@method_decorator(never_cache, name="dispatch")
+class HistoryDetailView(APIView):
+    @extend_schema(responses={200: s.HistoryDetail, **READ_ERRORS}, description="Снимки заказа и данные оплаты.")
+    def get(self, request, order_id):
+        require_context(request, HISTORY)
+        order = history_queries.history_order(request.user, request.session["work_module"], order_id)
+        return Response(s.HistoryDetail(history_queries.history_details(order)).data)
+
+
+@method_decorator(never_cache, name="dispatch")
+class TicketView(APIView):
+    @extend_schema(responses={200: s.KitchenBatchResponse, **READ_ERRORS},
+                   description="Kitchen. Тикет активной партии с комментариями, без цен и оплаты.")
+    @transaction.atomic
+    def get(self, request, order_id, batch_no):
+        require_context(request, KITCHEN_WORK)
+        try:
+            queries.get_order(order_id, locked=True)
+        except NotFound:
+            raise NotFound("Партия не найдена.") from None
+        batches = queries.kitchen_data(order_id=order_id, batch_no=batch_no)
+        if not batches:
+            raise NotFound("Партия не найдена.")
+        return Response(s.KitchenBatchResponse(batches[0]).data)
+
+
+def sales_report(request):
+    require_context(request, OFFICE)
+    return report_service.report(**query_input(request, s.ReportInput))
+
+
+@method_decorator(never_cache, name="dispatch")
+class ReportView(APIView):
+    @extend_schema(parameters=[s.ReportInput], responses={200: s.SalesReport, 400: s.ErrorResponse, **READ_ERRORS},
+                   description="Office. Продажи по Москве. По умолчанию сегодня. Деньги в копейках, доли в б.п.")
+    def get(self, request):
+        return Response(s.SalesReport(sales_report(request)).data)
+
+
+class CsvRenderer(BaseRenderer):
+    media_type = "text/csv"
+    format = "csv"
+    charset = "utf-8"
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        response = renderer_context["response"]
+        if response.exception:
+            response["Content-Type"] = "application/json"
+            return JSONRenderer().render(data)
+        return report_csv.export(data)
+
+
+@method_decorator(never_cache, name="dispatch")
+class ReportCsvView(APIView):
+    renderer_classes = [CsvRenderer]
+
+    @extend_schema(parameters=[s.ReportInput], responses={
+        (200, "text/csv"): OpenApiTypes.BINARY,
+        **{(code, "application/json"): s.ErrorResponse for code in (400, 401, 403, 406)},
+    },
+                   description="Office. Те же фильтры и показатели в CSV с BOM, суммы в рублях.")
+    def get(self, request):
+        return Response(sales_report(request), headers={"Content-Disposition": 'attachment; filename="sales.csv"'})
+
+
+@method_decorator(never_cache, name="dispatch")
+class AuditView(APIView):
+    @extend_schema(parameters=[s.AuditInput], responses={200: s.AuditResponse(many=True), 400: s.ErrorResponse,
+                                                        **READ_ERRORS},
+                   description="Office. Журнал по фактическому исполнителю, объекту, заказу, действию и периоду.")
+    def get(self, request):
+        require_context(request, OFFICE)
+        rows = audit_queries.events(**query_input(request, s.AuditInput))
+        return Response(s.AuditResponse(rows, many=True).data)

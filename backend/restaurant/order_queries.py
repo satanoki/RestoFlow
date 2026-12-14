@@ -128,7 +128,7 @@ def bill_data(order):
             "item_name": line.item_name, "variant_name": line.variant_name, "quantity": line.quantity,
             "base_price_minor": line.base_price_minor, "line_total_minor": line_total(line, mods),
             "modifiers": [{"group_name": mod.group_name, "modifier_name": mod.modifier_name,
-                           "quantity": mod.quantity, "extra_minor": mod.extra_minor} for mod in mods],
+                           "quantity": mod.quantity, "extra_minor": mod.extra_minor} for mod in mods if mod.extra_minor],
         })
     return {
         "order_id": order.pk, "version": order.version, "responsible_name": order.responsible_name,
@@ -142,15 +142,16 @@ def bill_data(order):
 def sale_data(order):
     if order.state != SalesOrder.State.CLOSED:
         raise NotFound("Продажа не найдена.")
+    return {**bill_data(order), "closed_at": order.closed_at, "payment": payment_data(order)}
+
+
+def payment_data(order):
     payment = Payment.objects.filter(order=order).first()
-    result = bill_data(order)
-    result["closed_at"] = order.closed_at
-    result["payment"] = None if payment is None else {
+    return None if payment is None else {
         "method": payment.method, "cash_minor": payment.cash_minor, "card_minor": payment.card_minor,
         "cash_received_minor": payment.cash_received_minor,
         "change_minor": payment.cash_received_minor - payment.cash_minor, "paid_at": payment.paid_at,
     }
-    return result
 
 
 def floor_data(employee, mine):
@@ -200,9 +201,9 @@ def floor_data(employee, mine):
     return result
 
 
-def kitchen_data():
+def kitchen_data(**batch_filter):
     pending = OrderLine.objects.filter(order_id=OuterRef("order_id"), batch_no=OuterRef("batch_no"), state="QUEUED")
-    batches = list(KitchenBatch.objects.filter(order__state=SalesOrder.State.OPEN).filter(Exists(pending))
+    batches = list(KitchenBatch.objects.filter(order__state=SalesOrder.State.OPEN, **batch_filter).filter(Exists(pending))
                    .select_related("order__table").order_by("sent_at", "order_id", "batch_no"))
     keys = {(batch.order_id, batch.batch_no) for batch in batches}
     order_ids = {order_id for order_id, _ in keys}

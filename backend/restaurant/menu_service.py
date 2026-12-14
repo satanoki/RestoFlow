@@ -3,6 +3,7 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
 from . import dal
+from .access import require_current_access
 from .api_errors import Conflict
 from .models import ItemModifier, ItemModifierGroup, MenuCategory, MenuItem, MenuVariant
 from .order_queries import BIGINT_MAX, checked_minor
@@ -119,6 +120,7 @@ def execute(actor, model, method, key, pk, payload):
         # Kitchen can manage stops only within the current, non-archived catalog.
         if method == "availability":
             active_object(model, pk)
+        require_current_access(actor)
         return command.status_code, command.receipt
 
     before = None

@@ -5,6 +5,7 @@ from django.db.models import Max, Prefetch
 
 from .models import (
     DiningTable,
+    Employee,
     IdempotentCommand,
     KitchenBatch,
     LineModifier,
@@ -122,3 +123,13 @@ def get_variant(variant_id):
     return MenuVariant.objects.select_related("item__category").prefetch_related("modifier_groups__options").get(
         pk=variant_id
     )
+
+
+def lock_employee_changes():
+    # Separate two-integer advisory namespace from the bigint command keys.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(1, 1)")
+
+
+def lock_employee(employee_id):
+    return Employee.objects.select_for_update(no_key=True).filter(pk=employee_id).first()

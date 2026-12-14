@@ -12,7 +12,8 @@ from django.test import TransactionTestCase, tag
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from . import dal
+from . import dal, report_service
+from .test_api import TEST_ENV
 from .models import (
     AuditEvent, DiningTable, Employee, IdempotentCommand, KitchenBatch, MenuCategory, MenuItem, MenuVariant,
     OrderGuest, OrderLine, Payment, SalesOrder,
@@ -86,7 +87,8 @@ class PostgreSQLRaceTests(PostgreSQLOrderFixture):
         self.assertIn(self.repeats, range(1, 21))
         self.timings = []
 
-    def run_race(self, lock_name, clients, path, bodies, keys, *, second_path=None, delete_first=False):
+    def run_race(self, lock_name, clients, path, bodies, keys, *, second_path=None, delete_first=False,
+                 patch_slots=()):
         first_locked = Event()
         second_entered = Event()
         release = Event()
@@ -115,7 +117,10 @@ class PostgreSQLRaceTests(PostgreSQLOrderFixture):
             started = perf_counter()
             try:
                 request_path = second_path if slot == 1 and second_path is not None else path
-                if delete_first and slot == 0:
+                if slot in patch_slots:
+                    response = clients[slot].patch(request_path, bodies[slot], format="json", secure=True,
+                                                   HTTP_IDEMPOTENCY_KEY=str(keys[slot]))
+                elif delete_first and slot == 0:
                     response = clients[slot].delete(request_path, secure=True, HTTP_IDEMPOTENCY_KEY=str(keys[slot]))
                 else:
                     response = self.command(clients[slot], request_path, bodies[slot], keys[slot])
@@ -349,6 +354,84 @@ class PostgreSQLRaceTests(PostgreSQLOrderFixture):
         self.expect(responses[1], 409)
         self.assertEqual(OrderLine.objects.get().state, "READY")
         self.assert_one_command(order, "batch_ready", "BATCH_READY", self.actors[1])
+
+
+    @patch.dict(os.environ, TEST_ENV)
+    def test_staff_duplicate_pin(self):
+        clients = [self.admin_client("Office"), self.admin_client("Office")]
+        body = {"display_name": "Новый", "role": "COOK", "pin": "0037"}
+        responses = self.run_race("lock_employee_changes", clients, "/api/employees/",
+                                  [body, dict(body, display_name="Другой")], [uuid4(), uuid4()])
+        self.expect(responses[0], 201)
+        self.expect(responses[1], 409)
+        self.assertEqual(Employee.objects.filter(role="COOK").count(), 1)
+        self.assertEqual(AuditEvent.objects.filter(action="EMPLOYEE_CREATED").count(), 1)
+
+    def test_staff_last_admin(self):
+        first, second = self.actors
+        first.role = "ADMIN"
+        first.save()
+        clients = [self.client_as(first, "Office"), self.admin_client("Office")]
+        responses = self.run_race("lock_employee_changes", clients, f"/api/employees/{first.pk}/",
+                                  [{"role": "COOK"}, {"is_active": False}], [uuid4(), uuid4()],
+                                  second_path=f"/api/employees/{second.pk}/", patch_slots=(0, 1))
+        self.expect(responses[0], 200)
+        self.expect(responses[1], 409)
+        self.assertEqual(Employee.objects.get(is_active=True, role="ADMIN").pk, second.pk)
+
+    def test_staff_open_before_disable(self):
+        waiter = self.actors[0]
+        clients = [self.client_as(waiter), self.admin_client("Office")]
+        responses = self.run_race("lock_employee", clients, "/api/orders/",
+                                  [{"table_id": self.table(0).pk}, {"is_active": False}], [uuid4(), uuid4()],
+                                  second_path=f"/api/employees/{waiter.pk}/", patch_slots=(1,))
+        self.expect(responses[0], 201)
+        self.expect(responses[1], 409)
+        self.assertTrue(Employee.objects.get(pk=waiter.pk).is_active)
+
+    def test_staff_change_before_assignment(self):
+        order = self.order(self.table(0))
+        candidate = Employee.objects.create(username="candidate", display_name="Новый", role="WAITER",
+                                            pin_lookup="a" * 64, password="!")
+        clients = [self.admin_client("Office"), self.admin_client("POS")]
+        responses = self.run_race("lock_employee", clients, f"/api/employees/{candidate.pk}/",
+                                  [{"role": "COOK"}, {"version": 1, "responsible_id": candidate.pk}],
+                                  [uuid4(), uuid4()], second_path=f"/api/orders/{order.pk}/responsible/",
+                                  patch_slots=(0,))
+        self.expect(responses[0], 200)
+        self.expect(responses[1], 400)
+        order.refresh_from_db()
+        self.assertEqual(order.responsible_id, self.actors[0].pk)
+
+    def test_report_during_close(self):
+        order = self.order(self.table(0), "served")
+        waiter = self.client_as(self.actors[0])
+        office = self.admin_client("Office")
+        original = report_service.group_modifiers
+
+        def pay():
+            try:
+                return self.command(waiter, f"/api/orders/{order.pk}/payment/", self.payment(), uuid4())
+            finally:
+                connections.close_all()
+
+        def during_report(ids):
+            if hook.call_count == 1:
+                with connection.cursor() as cursor:
+                    cursor.execute("SHOW transaction_isolation")
+                    self.assertEqual(cursor.fetchone()[0], "repeatable read")
+                    cursor.execute("SHOW transaction_read_only")
+                    self.assertEqual(cursor.fetchone()[0], "on")
+                self.expect(pool.submit(pay).result(timeout=8), 200)
+            return original(ids)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with patch.object(report_service, "group_modifiers", side_effect=during_report) as hook:
+                first = self.expect(office.get("/api/reports/sales/", secure=True), 200)
+        self.assertEqual((first["sales"], first["guests"], first["dishes"], first["discount_minor"]), (0, 0, [], 0))
+        second = self.expect(office.get("/api/reports/sales/", secure=True), 200)
+        self.assertEqual((second["sales"], second["guests"], second["revenue_minor"]), (1, 1, 1200))
+        self.assertEqual(second["dishes"][0]["quantity"], 1)
 
 
 class PostgreSQLRollbackTests(PostgreSQLOrderFixture):

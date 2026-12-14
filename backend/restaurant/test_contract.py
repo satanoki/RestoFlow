@@ -149,3 +149,21 @@ class ContractTests(APIBase):
         ready = self.post(cook, root + "batches/1/ready/", dict(body, version=batch["version"]))
         self.assertEqual(ready.status_code, 200)
         self.assert_contract(schema, "/api/orders/{order_id}/batches/{batch_no}/ready/", "post", ready)
+
+    def test_staff_history_and_audit_contracts(self):
+        schema = SchemaGenerator().get_schema(public=True)
+        office = self.login("ADMIN", "Office")
+        staff = "/api/employees/"
+        self.assert_contract(schema, staff, "get", self.get(office, staff))
+        created = self.post(office, staff, {"display_name": "Новый", "role": "COOK", "pin": "0036"})
+        self.assertEqual(created.status_code, 201)
+        self.assert_contract(schema, staff, "post", created)
+        waiter = self.login("WAITER")
+        opened = self.successful(waiter, "/api/orders/", {"table_id": self.table.pk}, 201)
+        order_id = opened["order_id"]
+        self.successful(waiter, f"/api/orders/{order_id}/cancel/", {"version": opened["version"]})
+        for path in ("/api/audit/", "/api/history/", "/api/history/{order_id}/"):
+            response = self.get(office, path.format(order_id=order_id))
+            self.assertEqual(response.status_code, 200)
+            self.assert_contract(schema, path, "get", response)
+        self.assertIn("text/csv", schema["paths"]["/api/reports/sales/csv/"]["get"]["responses"]["200"]["content"])
