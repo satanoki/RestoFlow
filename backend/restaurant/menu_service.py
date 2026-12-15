@@ -7,7 +7,7 @@ from .access import require_current_access
 from .api_errors import Conflict
 from .models import ItemModifier, ItemModifierGroup, MenuCategory, MenuItem, MenuVariant
 from .order_queries import BIGINT_MAX, checked_minor
-from .order_service import begin_command, record_command
+from .order_service import begin_command, record_command, require_expected_fields
 
 
 # Parent links below the dish are immutable. Resolve the dish first, then
@@ -124,20 +124,23 @@ def execute(actor, model, method, key, pk, payload):
         return command.status_code, command.receipt
 
     before = None
+    fields = payload.copy()
+    expected = fields.pop("expected", None)
     try:
         if method == "create":
-            obj, after = create_entry(model, payload.copy())
+            obj, after = create_entry(model, fields)
         else:
             if model is MenuItem and method == "update":
                 active_object(MenuCategory, payload["category_id"])
             obj = active_object(model, pk)
             before = snapshot(obj)
+            require_expected_fields(before, expected)
             if method == "archive":
                 after = archive(obj)
             else:
-                for field, value in payload.items():
+                for field, value in fields.items():
                     setattr(obj, field, value)
-                obj.save(update_fields=list(payload))
+                obj.save(update_fields=list(fields))
                 after = snapshot(obj)
         # Temporary stops affect ordering only. They must never prevent stopping an option.
         if method != "availability":

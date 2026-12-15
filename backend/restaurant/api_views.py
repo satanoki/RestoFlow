@@ -523,7 +523,8 @@ def office_views(model, create, update, label):
             return menu_command(request, model, "create", create)
 
     class Detail(APIView):
-        @command_schema(update, s.MenuReceipt, f"Office. Изменить объект меню ({label}).")
+        @command_schema(update, s.MenuReceipt, f"Office. Изменить объект меню ({label}). "
+                        "При переданном expected несовпадение исходных полей даёт 409.")
         def put(self, request, object_id):
             return menu_command(request, model, "update", update, object_id)
 
@@ -534,11 +535,11 @@ def office_views(model, create, update, label):
     return Collection.as_view(), Detail.as_view()
 
 
-category_create, category_detail = office_views(MenuCategory, s.CategoryFields, s.CategoryFields, "категория")
-item_create, item_detail = office_views(MenuItem, s.ItemCreate, s.ItemFields, "блюдо с первым вариантом")
-variant_create, variant_detail = office_views(MenuVariant, s.VariantCreate, s.VariantFields, "вариант")
-group_create, group_detail = office_views(ItemModifierGroup, s.GroupCreate, s.GroupFields, "группа модификаторов")
-option_create, option_detail = office_views(ItemModifier, s.OptionCreate, s.OptionFields, "модификатор")
+category_create, category_detail = office_views(MenuCategory, s.CategoryFields, s.CategoryUpdate, "категория")
+item_create, item_detail = office_views(MenuItem, s.ItemCreate, s.ItemUpdate, "блюдо с первым вариантом")
+variant_create, variant_detail = office_views(MenuVariant, s.VariantCreate, s.VariantUpdate, "вариант")
+group_create, group_detail = office_views(ItemModifierGroup, s.GroupCreate, s.GroupUpdate, "группа модификаторов")
+option_create, option_detail = office_views(ItemModifier, s.OptionCreate, s.OptionUpdate, "модификатор")
 
 
 class AvailabilityView(APIView):
@@ -593,7 +594,8 @@ class StaffDetailView(StaffView):
         return Response(s.StaffResponse(employee_service.get_employee(employee_id)).data)
 
     @command_schema(s.StaffEditInput, s.StaffReceipt,
-                    "Office. Передайте хотя бы одно поле из display_name, role, is_active. Остальные сохраняются.")
+                    "Office. Передайте хотя бы одно поле из display_name, role, is_active. "
+                    "В expected укажите исходные значения тех же полей. При несовпадении возвращается 409.")
     def patch(self, request, employee_id):
         return self.change(request, s.StaffEditInput, "employee_updated", employee_id)
 

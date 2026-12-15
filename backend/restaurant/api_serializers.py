@@ -501,6 +501,26 @@ class GroupCreate(GroupFields):
     options = OptionFields(many=True, required=False)
 
 
+class CategoryUpdate(CategoryFields):
+    expected = CategoryFields(required=False)
+
+
+class ItemUpdate(ItemFields):
+    expected = ItemFields(required=False)
+
+
+class VariantUpdate(VariantFields):
+    expected = VariantFields(required=False)
+
+
+class GroupUpdate(GroupFields):
+    expected = GroupFields(required=False)
+
+
+class OptionUpdate(OptionFields):
+    expected = OptionFields(required=False)
+
+
 class MenuReceipt(s.Serializer):
     id = s.IntegerField()
 
@@ -540,14 +560,24 @@ class StaffCreateInput(StaffPinInput):
     role = s.ChoiceField(choices=("WAITER", "COOK", "ADMIN"))
 
 
-class StaffEditInput(StrictInput):
+class StaffEditFields(StrictInput):
     display_name = s.CharField(max_length=150, required=False)
     role = s.ChoiceField(choices=("WAITER", "COOK", "ADMIN"), required=False)
     is_active = s.BooleanField(required=False)
 
-    def validate(self, attrs):
-        if not attrs or ("is_active" in attrs and type(self.initial_data["is_active"]) is not bool):
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping) and "is_active" in data and type(data["is_active"]) is not bool:
             raise s.ValidationError("Проверьте поля сотрудника.")
+        return super().to_internal_value(data)
+
+
+class StaffEditInput(StaffEditFields):
+    expected = StaffEditFields(required=False)
+
+    def validate(self, attrs):
+        fields = attrs.keys() - {"expected"}
+        if not fields or ("expected" in attrs and attrs["expected"].keys() != fields):
+            raise s.ValidationError("Проверьте поля сотрудника и их исходные значения.")
         return attrs
 
 

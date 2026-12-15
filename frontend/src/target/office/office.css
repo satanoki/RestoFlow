@@ -114,6 +114,41 @@
 .office-audit-fields dd:has(dl, ul) { grid-column: 1 / -1; margin-inline-start: 9px; }
 .office-audit-fields ul { margin-block: 0; padding-inline-start: 22px; }
 
+.office-management-toolbar, .office-management-actions, .office-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.office-recovery { justify-content: space-between; }
+.office-management-actions .button { min-height: 36px; padding: 5px 8px; }
+.office-catalog, .office-catalog-children, .office-edit-form, .office-edit-form fieldset { display: grid; gap: 8px; }
+.office-catalog-category, .office-catalog-node, .office-catalog-option {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.office-catalog-category > summary, .office-catalog-node > summary { cursor: pointer; font-weight: 650; }
+.office-catalog-node summary strong { color: var(--accent); margin-inline-start: 7px; }
+.office-catalog-node small, .office-catalog-option small { margin-inline-start: 7px; color: var(--muted); }
+.office-catalog-children { margin-block-start: 8px; }
+.office-catalog-option { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.office-edit-form p { margin: 0; }
+.office-edit-form label { display: grid; gap: 4px; }
+.office-edit-form input, .office-edit-form select {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+}
+.office-edit-form fieldset { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); }
+.office-edit-form small { color: var(--muted); }
+
 @media (max-width: 1000px) {
   .office-charts { grid-template-columns: minmax(0, 1fr) minmax(200px, 255px); }
 }

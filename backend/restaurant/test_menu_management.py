@@ -66,6 +66,19 @@ class MenuTests(APIBase):
         self.create("groups", dict(fields, options=[option, dict(option, name="Томат")]))
         self.assertEqual(ItemModifier.objects.count(), 3)
 
+    def test_conditional_menu_update_preserves_receipt_and_requires_all_fields(self):
+        pk = self.variant.pk
+        original = {"name": self.variant.name, "price_minor": self.variant.price_minor}
+        data = {**original, "price_minor": 1600, "expected": original}
+        self.change("variants", pk, dict(data, expected={"price_minor": 1000}), 400)
+        key = uuid4()
+        receipt = self.change("variants", pk, data, key=key)
+        self.change("variants", pk, data, 409)
+        self.assertEqual(self.change("variants", pk, data, key=key), receipt)
+        self.change("variants", pk, dict(data, expected={**original, "price_minor": 1600}), 409, key=key)
+        self.assertEqual(AuditEvent.objects.count(), 1)
+        self.assertEqual(IdempotentCommand.objects.count(), 1)
+
     def test_office_scope_uuid_and_audit(self):
         path = "/api/menu/categories/"
         key = uuid4()

@@ -88,7 +88,7 @@ class PostgreSQLRaceTests(PostgreSQLOrderFixture):
         self.timings = []
 
     def run_race(self, lock_name, clients, path, bodies, keys, *, second_path=None, delete_first=False,
-                 patch_slots=()):
+                 patch_slots=(), put_slots=()):
         first_locked = Event()
         second_entered = Event()
         release = Event()
@@ -120,6 +120,9 @@ class PostgreSQLRaceTests(PostgreSQLOrderFixture):
                 if slot in patch_slots:
                     response = clients[slot].patch(request_path, bodies[slot], format="json", secure=True,
                                                    HTTP_IDEMPOTENCY_KEY=str(keys[slot]))
+                elif slot in put_slots:
+                    response = clients[slot].put(request_path, bodies[slot], format="json", secure=True,
+                                                  HTTP_IDEMPOTENCY_KEY=str(keys[slot]))
                 elif delete_first and slot == 0:
                     response = clients[slot].delete(request_path, secure=True, HTTP_IDEMPOTENCY_KEY=str(keys[slot]))
                 else:
@@ -378,6 +381,45 @@ class PostgreSQLRaceTests(PostgreSQLOrderFixture):
         self.expect(responses[0], 200)
         self.expect(responses[1], 409)
         self.assertEqual(Employee.objects.get(is_active=True, role="ADMIN").pk, second.pk)
+
+    def test_conditional_menu_writers_compare_after_lock(self):
+        first = self.actors[0]
+        first.role = "ADMIN"
+        first.save(update_fields=["role"])
+        clients = [self.client_as(first, "Office"), self.admin_client("Office")]
+        catalog = self.expect(clients[0].get("/api/menu/", secure=True), 200)
+        variant = catalog[0]["items"][0]["variants"][0]
+        original = {"name": variant["name"], "price_minor": variant["price_minor"]}
+        responses = self.run_race("lock_menu_items", clients, f"/api/menu/variants/{variant['id']}/", [
+            dict(original, expected=original, name="Другое название"),
+            dict(original, expected=original, price_minor=1600),
+        ], [uuid4(), uuid4()], put_slots=(0, 1))
+        self.expect(responses[0], 200)
+        self.expect(responses[1], 409)
+        self.variant.refresh_from_db()
+        self.assertEqual((self.variant.name, self.variant.price_minor), ("Другое название", original["price_minor"]))
+        self.assertEqual(AuditEvent.objects.count(), 1)
+        self.assertEqual(IdempotentCommand.objects.count(), 1)
+
+    def test_conditional_staff_writers_compare_after_lock(self):
+        first = self.actors[0]
+        first.role = "ADMIN"
+        first.save(update_fields=["role"])
+        clients = [self.client_as(first, "Office"), self.admin_client("Office")]
+        account = Employee.objects.create(username="staff-race-target", display_name="Сотрудник", role="WAITER",
+                                          pin_lookup="b" * 64, password="!")
+        path = f"/api/employees/{account.pk}/"
+        original = self.expect(clients[0].get(path, secure=True), 200)["display_name"]
+        responses = self.run_race("lock_employee_changes", clients, path, [
+            {"display_name": "Первое имя", "expected": {"display_name": original}},
+            {"display_name": "Второе имя", "expected": {"display_name": original}},
+        ], [uuid4(), uuid4()], patch_slots=(0, 1))
+        self.expect(responses[0], 200)
+        self.expect(responses[1], 409)
+        account.refresh_from_db()
+        self.assertEqual(account.display_name, "Первое имя")
+        self.assertEqual(AuditEvent.objects.count(), 1)
+        self.assertEqual(IdempotentCommand.objects.count(), 1)
 
     def test_staff_open_before_disable(self):
         waiter = self.actors[0]

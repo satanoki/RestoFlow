@@ -4,6 +4,24 @@ type Command = ReturnType<typeof prepareCommand>
 type Owner = Pick<Session, 'id' | 'module'>
 const journalKey = ({ id, module }: Owner) => `restoflow.pending.${id}.${module}`
 
+function containsPin(value: unknown): boolean {
+  return value !== null && typeof value === 'object' &&
+    Object.entries(value).some(([field, entry]) => field.toLowerCase() === 'pin' || containsPin(entry))
+}
+
+function isOfficeCommand({ path, method, body }: Command) {
+  const allowed =
+    (method === 'POST' && (/^menu\/(categories|items|variants|groups|modifiers)\/$/.test(path) ||
+      /^menu\/(items|variants|modifiers)\/[1-9]\d*\/availability\/$/.test(path))) ||
+    (['PUT', 'DELETE'].includes(method) && /^menu\/(categories|items|variants|groups|modifiers)\/[1-9]\d*\/$/.test(path)) ||
+    (method === 'PATCH' && /^employees\/[1-9]\d*\/$/.test(path))
+  if (!allowed) return false
+  if (method === 'DELETE') return body === undefined
+  if (typeof body !== 'string') return false
+  const fields: unknown = JSON.parse(body)
+  return fields !== null && typeof fields === 'object' && !Array.isArray(fields) && !containsPin(fields)
+}
+
 function allowedRoute(owner: Owner, path: string, method: Command['method']) {
   if (owner.module === 'Kitchen') {
     return method === 'POST' && (
@@ -20,7 +38,8 @@ export function restoreCommand(storage: Storage, owner: Owner): Command | null {
     if (!raw) return null
     const command: Command = JSON.parse(raw)
     if (command.context?.id !== owner.id || command.context.module !== owner.module ||
-        typeof command.path !== 'string' || !allowedRoute(owner, command.path, command.method) ||
+        typeof command.path !== 'string' ||
+        !(owner.module === 'Office' ? isOfficeCommand(command) : allowedRoute(owner, command.path, command.method)) ||
         !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(command.key) ||
         (command.body !== undefined && typeof command.body !== 'string')) return null
     return Object.freeze({ ...command, context: Object.freeze({ id: owner.id, module: owner.module }) })
@@ -32,6 +51,9 @@ export function restoreCommand(storage: Storage, owner: Owner): Command | null {
 export function rememberCommand(storage: Storage, command: Command) {
   const key = journalKey(command.context)
   try {
+    if (command.context.module === 'Office' && !isOfficeCommand(command)) {
+      throw new Error('Команда не поддерживается журналом.')
+    }
     const previous = storage.getItem(key)
     const encoded = JSON.stringify(command)
     if (previous !== null && previous !== encoded) {

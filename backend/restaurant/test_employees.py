@@ -16,11 +16,31 @@ class StaffTests(APIBase):
         super().setUp()
         self.office = self.login("ADMIN", "Office")
 
-    def edit(self, pk, data, status=200):
+    def edit(self, pk, data, status=200, *, key=None):
         response = self.office.patch(f"{self.path}{pk}/", data, format="json", secure=True,
                                      HTTP_X_CSRFTOKEN=self.csrf(self.office), HTTP_REFERER="https://testserver/",
-                                     HTTP_IDEMPOTENCY_KEY=str(uuid4()))
+                                     HTTP_IDEMPOTENCY_KEY=str(key or uuid4()))
         self.assertEqual(response.status_code, status, response.data)
+        return response.json()
+
+    def test_conditional_staff_edit_preserves_receipt_and_rejects_sensitive_fields(self):
+        pk = self.waiter.pk
+        expected = {"display_name": self.waiter.display_name}
+        data = {"display_name": "Новое имя", "expected": expected}
+        self.edit(pk, dict(data, expected={}), 400)
+        self.edit(pk, dict(data, expected={**expected, "role": "WAITER"}), 400)
+        self.edit(pk, dict(data, expected={**expected, "pin": "0037"}), 400)
+        self.edit(pk, {"is_active": False, "expected": {"is_active": 1}}, 400)
+        self.edit(pk, {"role": "COOK", "expected": {"role": "WAITER"}})
+        key = uuid4()
+        receipt = self.edit(pk, data, key=key)
+        self.edit(pk, data, 409)
+        self.assertEqual(self.edit(pk, data, key=key), receipt)
+        self.edit(pk, dict(data, expected={"display_name": "Новое имя"}), 409, key=key)
+        self.waiter.refresh_from_db()
+        self.assertEqual((self.waiter.role, self.waiter.display_name), ("COOK", "Новое имя"))
+        self.assertEqual(AuditEvent.objects.count(), 2)
+        self.assertEqual(IdempotentCommand.objects.count(), 2)
 
     def test_create_replay_and_privacy(self):
         data = {"display_name": "Сотрудник", "pin": "0081", "role": "COOK"}

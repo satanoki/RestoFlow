@@ -40,6 +40,11 @@ def begin_command(actor, operation, key, target, payload):
     return command, request_hash
 
 
+def require_expected_fields(current, expected):
+    if expected is not None and any(current[field] != value for field, value in expected.items()):
+        raise Conflict("Запись изменилась. Закройте форму и откройте актуальную запись.")
+
+
 def record_command(actor, operation, key, request_hash, status_code, receipt, *,
                    order=None, action_name, subject_type, subject, before, after, reason=None):
     AuditEvent.objects.create(

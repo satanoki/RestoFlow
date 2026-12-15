@@ -9,7 +9,7 @@ from . import dal
 from .access import pin_hashes, pin_keys, require_current_access
 from .api_errors import Conflict
 from .models import Employee, SalesOrder
-from .order_service import begin_command, record_command
+from .order_service import begin_command, record_command, require_expected_fields
 
 
 def employee_data(employee):
@@ -53,12 +53,14 @@ def execute(actor, operation, key, pk, data):
                 raise Conflict("Повтор команды не соответствует текущим данным.")
         return command.status_code, command.receipt
 
+    expected = fields.pop("expected", None)
     if pk is None:
         employee = Employee(username=uuid4().hex)
         before = None
     else:
         employee = get_employee(pk, lock=True)
         before = employee_data(employee)
+        require_expected_fields(before, expected)
     for field, value in fields.items():
         setattr(employee, field, value)
     if before:
