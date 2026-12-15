@@ -87,17 +87,24 @@ function KitchenTicket({ ticket }: { ticket: Ticket }) {
   </>
 }
 
-export function PrintDialog({ document: content, close }: { document: Printable; close: () => void }) {
+export function PrintDialog({ document: content, close, reloadSale }: {
+  document: Printable
+  close: () => void
+  reloadSale?: (orderId: number, signal: AbortSignal) => Promise<Sale>
+}) {
   const request = useRef<AbortController>()
   const [busy, setBusy] = useState(false)
-  const [approved, setApproved] = useState(false)
+  const [approved, setApproved] = useState<true | Sale>()
   const [error, setError] = useState('')
   useEffect(() => () => request.current?.abort(), [])
   const title = content.kind === 'ticket' ? 'Партия на кухню' : content.kind === 'sale' ? 'Заказ закрыт' : 'Печать пречека'
   const receipt = content.kind === 'ticket' ? <KitchenTicket ticket={content} /> : <GuestReceipt document={content} />
+  const checkSale = content.kind === 'sale' && !!reloadSale
+  const requiresApproval = content.kind === 'bill' || checkSale
+  const printable = approved && approved !== true ? <GuestReceipt document={{ kind: 'sale', data: approved }} /> : receipt
 
   async function print() {
-    if (content.kind !== 'bill') {
+    if (!requiresApproval) {
       window.print()
       return
     }
@@ -107,24 +114,40 @@ export function PrintDialog({ document: content, close }: { document: Printable;
     setBusy(true)
     setError('')
     try {
-      const current = await verifyBillForPrint(content.data,
-        () => read<Bill>(`orders/${content.data.order_id}/bill/`, controller.signal))
-      if (controller.signal.aborted) return
-      if (!current) {
-        setError('Пречек изменился. Откройте актуальный пречек для печати.')
-        return
+      if (content.kind === 'sale' && reloadSale) {
+        const sale = await reloadSale(content.data.order_id, controller.signal)
+        if (controller.signal.aborted) return
+        if (sale.order_id !== content.data.order_id) {
+          setError('Получен чек другого заказа. Печать заблокирована.')
+          return
+        }
+        flushSync(() => setApproved(sale))
+      } else if (content.kind === 'bill') {
+        const current = await verifyBillForPrint(content.data,
+          () => read<Bill>(`orders/${content.data.order_id}/bill/`, controller.signal))
+        if (controller.signal.aborted) return
+        if (!current) {
+          setError('Пречек изменился. Откройте актуальный пречек для печати.')
+          return
+        }
+        flushSync(() => setApproved(true))
       }
-      flushSync(() => setApproved(true))
       window.print()
     } catch (failure) {
       if (controller.signal.aborted) return
-      setError(failure instanceof ApiError && [404, 409].includes(failure.status)
-        ? 'Пречек отозван или заказ закрыт. Печать заблокирована.'
-        : 'Не удалось проверить пречек. Проверьте подключение и повторите попытку.')
+      if (checkSale) {
+        setError(failure instanceof ApiError && [401, 403, 404].includes(failure.status)
+          ? 'Нет доступа к итоговому чеку. Печать заблокирована.'
+          : 'Не удалось проверить итоговый чек. Проверьте подключение и повторите попытку.')
+      } else {
+        setError(failure instanceof ApiError && [404, 409].includes(failure.status)
+          ? 'Пречек отозван или заказ закрыт. Печать заблокирована.'
+          : 'Не удалось проверить пречек. Проверьте подключение и повторите попытку.')
+      }
     } finally {
       request.current = undefined
       if (!controller.signal.aborted) {
-        setApproved(false)
+        setApproved(undefined)
         setBusy(false)
       }
     }
@@ -136,6 +159,6 @@ export function PrintDialog({ document: content, close }: { document: Printable;
     <div className="form-actions"><button type="button" className="button primary" disabled={busy} onClick={() => void print()}>
       <Printer size={18} aria-hidden="true" />Печать
     </button></div>
-    {(content.kind !== 'bill' || approved) && createPortal(<article className="receipt print-receipt">{receipt}</article>, document.body)}
+    {(!requiresApproval || approved) && createPortal(<article className="receipt print-receipt">{printable}</article>, document.body)}
   </Modal>
 }

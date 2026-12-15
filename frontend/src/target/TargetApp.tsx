@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
-  BarChart3, BookOpen, ChefHat, ClipboardList, Delete, History, LogOut,
-  Monitor, Smartphone, Users, UtensilsCrossed, WifiOff,
+  BarChart3, ChefHat, Delete, LogOut, Monitor, Smartphone, UtensilsCrossed, WifiOff,
 } from 'lucide-react'
-import { Empty, Failure, Loading, message } from '../ui'
+import { Failure, Loading, message } from '../ui'
 import { ApiError, auth } from './api'
 import type { Module, Session } from './api'
 import { usePolling } from './usePolling'
 import { OrderWorkspace } from './orders/OrderWorkspace'
 import { WaiterWorkspace } from './waiter/WaiterWorkspace'
 import { KitchenWorkspace } from './kitchen/KitchenWorkspace'
+
+const OfficeWorkspace = lazy(() => import('./office/OfficeWorkspace'))
 
 const modules = {
   POS: { name: 'Касса', icon: Monitor },
@@ -98,30 +99,6 @@ function SignIn({ login }: { login: (pin: string, module: Module) => Promise<voi
   </main>
 }
 
-function Section({ title, children }: { title: string; children?: ReactNode }) {
-  return <section className="panel work-panel" aria-label={title}><h2>{title}</h2>{children}</section>
-}
-
-const officeSections = [
-  { title: 'Отчёты', icon: BarChart3 }, { title: 'Меню', icon: BookOpen },
-  { title: 'Сотрудники', icon: Users }, { title: 'История заказов', icon: History },
-  { title: 'Стоп-лист', icon: UtensilsCrossed }, { title: 'Журнал аудита', icon: ClipboardList },
-]
-
-function OfficeShell() {
-  const [selected, setSelected] = useState(0)
-  return <div className="office-layout">
-    <nav className="panel office-navigation" aria-label="Разделы управления">
-      {officeSections.map(({ title, icon: Icon }, index) =>
-        <button type="button" key={title} aria-current={index === selected ? 'page' : undefined}
-          className="button" onClick={() => setSelected(index)}>
-          <Icon size={18} aria-hidden="true" />{title}
-        </button>)}
-    </nav>
-    <Section title={officeSections[selected].title}><Empty>Раздел ещё не подключён.</Empty></Section>
-  </div>
-}
-
 function Workspace({ session, stale, logout }: { session: Session; stale: boolean; logout: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -156,7 +133,7 @@ function Workspace({ session, stale, logout }: { session: Session; stale: boolea
       {session.module === 'POS' && <OrderWorkspace session={session} />}
       {session.module === 'Waiter' && <WaiterWorkspace session={session} />}
       {session.module === 'Kitchen' && <KitchenWorkspace session={session} />}
-      {session.module === 'Office' && <OfficeShell />}
+      {session.module === 'Office' && <Suspense fallback={<Loading />}><OfficeWorkspace session={session} /></Suspense>}
     </main>
   </div>
 }
