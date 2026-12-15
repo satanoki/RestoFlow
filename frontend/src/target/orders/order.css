@@ -10,17 +10,17 @@
   flex-direction: column;
   padding: clamp(10px, 1.4vw, 22px);
 }
-.pos-screen {
+.order-workspace {
   display: flex;
   flex: 1;
   min-height: 0;
   flex-direction: column;
   gap: 8px;
 }
-.pos-screen .connection, .pos-screen .failure { flex-shrink: 0; }
+.order-workspace .connection, .order-workspace .failure { flex-shrink: 0; }
 .recovery button { margin-left: auto; }
-.pos-screen > .pos-layout, .pos-hall { flex: 1; min-height: 0; }
-.pos-screen > .pos-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+.order-workspace > .pos-layout, .pos-hall { flex: 1; min-height: 0; }
+.order-workspace > .pos-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
 .pos-hall { display: grid; grid-template-columns: minmax(0, 3fr) minmax(216px, 1fr); gap: 12px; }
 .hall-region, .takeaway-region, .order-region, .catalog-column {
   display: flex;
@@ -43,7 +43,7 @@
 .icon-action { min-width: 44px; padding-inline: 8px; }
 .button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); background: var(--background); }
 .button.danger { color: var(--danger); }
-.pos h3 { margin: 0; font-size: .95rem; }
+.order-workspace h3 { margin: 0; font-size: .95rem; }
 .hall-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .takeaway-region h2, .hall-heading h1 { display: flex; align-items: center; gap: 8px; }
 .takeaway-region h2 svg { color: var(--accent); }
@@ -218,7 +218,7 @@
 .search-keyboard > div:last-child .button:not(.space-key) { flex: 0 0 auto; min-width: 60px; padding-inline: 8px; }
 .search-keyboard .space-key { flex: 0 1 38%; }
 
-.pos .modal {
+.order-workspace .modal {
   width: min(94vw, 480px);
   max-height: 91dvh;
   padding: 16px;
@@ -228,11 +228,11 @@
   background: var(--panel);
   overflow: auto;
 }
-.pos .modal.wide { width: min(94vw, 680px); }
-.pos .modal::backdrop { background: #070a0dd9; }
-.pos .modal-heading, .form-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.pos .modal-heading { margin-bottom: 12px; }
-.pos .icon-button {
+.order-workspace .modal.wide { width: min(94vw, 680px); }
+.order-workspace .modal::backdrop { background: #070a0dd9; }
+.order-workspace .modal-heading, .form-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.order-workspace .modal-heading { margin-bottom: 12px; }
+.order-workspace .icon-button {
   display: grid;
   place-items: center;
   cursor: pointer;

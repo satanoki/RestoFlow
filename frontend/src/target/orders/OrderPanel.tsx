@@ -1,4 +1,6 @@
 import { AlertCircle, ArrowLeft, ChevronDown, Clock3, Plus, Printer, Send, Wallet } from 'lucide-react'
+import type { MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { Empty } from '../../ui'
 import { courseNames, guestName, lineName, money, timeLabel } from './model'
 import type { Course, Guest, Order, OrderLine } from './model'
@@ -14,6 +16,10 @@ export type OrderAction =
 
 const lineStates = {
   DRAFT: 'Черновик', QUEUED: 'Отправлено', READY: 'Готово', SERVED: 'Подано', CANCELLED: 'Отменено',
+}
+
+function closeOptionsOnChoice(event: MouseEvent<HTMLDivElement>) {
+  if ((event.target as Element).closest('button')) event.currentTarget.closest('details')?.removeAttribute('open')
 }
 
 function LineCard({ line, guests, disabled, editable, administrator, action }: {
@@ -79,9 +85,13 @@ function LineCard({ line, guests, disabled, editable, administrator, action }: {
   </article>
 }
 
-export function OrderPanel({ order, title, activeGuest, selectGuest, administrator, disabled, back, action }: {
+export function OrderPanel({
+  order, title, activeGuest, selectGuest, administrator, disabled, back, action, footerTarget,
+  kitchenTickets = true, compactFooter = false,
+}: {
   order: Order; title: string; activeGuest: Guest; selectGuest: (guest: Guest) => void;
   administrator: boolean; disabled: boolean; back: () => void; action: (action: OrderAction) => void;
+  footerTarget?: HTMLElement | null; kitchenTickets?: boolean; compactFooter?: boolean;
 }) {
   const active = order.lines.filter(line => line.state !== 'CANCELLED')
   const drafts = active.filter(line => line.state === 'DRAFT')
@@ -91,7 +101,40 @@ export function OrderPanel({ order, title, activeGuest, selectGuest, administrat
   const editable = !blocked && !bill
   const courses = new Set(active.filter(line => line.state === 'QUEUED' && !line.course_released_at && line.course_no > 0)
     .map(line => line.course_no))
-  const batches = [...new Set(order.lines.flatMap(line => line.batch_no === null ? [] : [line.batch_no]))]
+  const batches = kitchenTickets ? [...new Set(order.lines.flatMap(line => line.batch_no === null ? [] : [line.batch_no]))] : []
+
+  const releaseButtons = [...courses].sort().map(course => <button type="button" className="button" disabled={blocked}
+    key={course} onClick={() => action({ kind: 'release', course })}>Выпустить {courseNames[course]}</button>)
+  const cancelBillButton = bill && <button type="button" className="button" disabled={blocked}
+    onClick={() => action({ kind: 'cancelBill' })}>Снять пречек</button>
+
+  const footer = <footer className={compactFooter ? 'order-footer order-footer-compact' : 'order-footer'}
+    aria-label="Основные действия заказа">
+    {!compactFooter && courses.size > 0 && <div className="course-actions">{releaseButtons}</div>}
+    <div className="order-total"><span>Итого</span><strong>{money(order.total_minor)}</strong>
+      {order.discount_bp > 0 && <small>Скидка {order.discount_bp / 100}%</small>}
+    </div>
+    <div className="primary-actions">
+      <button type="button" className="button primary" disabled={!editable || !drafts.length} onClick={() => action({ kind: 'send' })}>
+        <Send size={17} aria-hidden="true" />Отправить
+      </button>
+      <button type="button" className="button" disabled={blocked || (!bill && (!!drafts.length || !active.length))}
+        onClick={() => action({ kind: bill ? 'printBill' : 'bill' })}>
+        <Printer size={17} aria-hidden="true" />{bill ? 'Печать пречека' : 'Пречек'}
+      </button>
+      <button type="button" className="button" disabled={blocked || !bill || !active.length || active.some(line => line.state !== 'SERVED')}
+        onClick={() => action({ kind: 'pay' })}><Wallet size={17} aria-hidden="true" />Оплата</button>
+      {!compactFooter ? cancelBillButton : (courses.size > 0 || bill) &&
+        <details className="order-options compact-order-options">
+          <summary className="button icon-action" aria-label="Дополнительные действия"
+            onMouseDown={event => event.preventDefault()}>Ещё</summary>
+          <div className="order-options-list panel" onClick={closeOptionsOnChoice}>
+            {releaseButtons}
+            {cancelBillButton}
+          </div>
+        </details>}
+    </div>
+  </footer>
 
   return <section className="panel order-region" aria-label="Заказ">
     <div className="region-head">
@@ -102,9 +145,7 @@ export function OrderPanel({ order, title, activeGuest, selectGuest, administrat
         <div><h2>{title}</h2><p className="muted">Заказ №{order.id}{order.responsible_name ? ` · ${order.responsible_name}` : ''}</p></div>
         <details className="order-options">
           <summary className="button">Действия <ChevronDown size={16} aria-hidden="true" /></summary>
-          <div className="order-options-list panel" onClick={event => {
-            if ((event.target as Element).closest('button')) event.currentTarget.closest('details')?.removeAttribute('open')
-          }}>
+          <div className="order-options-list panel" onClick={closeOptionsOnChoice}>
             {order.channel === 'DINE_IN' && <button type="button" className="button" disabled={!editable}
               onClick={() => action({ kind: 'move' })}>Перенести заказ</button>}
             {administrator && <>
@@ -147,27 +188,6 @@ export function OrderPanel({ order, title, activeGuest, selectGuest, administrat
         </section>
       })}
     </div>
-    <footer className="order-footer">
-      {courses.size > 0 && <div className="course-actions">
-        {[...courses].sort().map(course => <button type="button" className="button" disabled={blocked}
-          key={course} onClick={() => action({ kind: 'release', course })}>Выпустить {courseNames[course]}</button>)}
-      </div>}
-      <div className="order-total"><span>Итого</span><strong>{money(order.total_minor)}</strong>
-        {order.discount_bp > 0 && <small>Скидка {order.discount_bp / 100}%</small>}
-      </div>
-      <div className="primary-actions">
-        <button type="button" className="button primary" disabled={!editable || !drafts.length} onClick={() => action({ kind: 'send' })}>
-          <Send size={17} aria-hidden="true" />Отправить
-        </button>
-        <button type="button" className="button" disabled={blocked || (!bill && (!!drafts.length || !active.length))}
-          onClick={() => action({ kind: bill ? 'printBill' : 'bill' })}>
-          <Printer size={17} aria-hidden="true" />{bill ? 'Печать пречека' : 'Пречек'}
-        </button>
-        <button type="button" className="button" disabled={blocked || !bill || !active.length || active.some(line => line.state !== 'SERVED')}
-          onClick={() => action({ kind: 'pay' })}><Wallet size={17} aria-hidden="true" />Оплата</button>
-        {bill && <button type="button" className="button" disabled={blocked}
-          onClick={() => action({ kind: 'cancelBill' })}>Снять пречек</button>}
-      </div>
-    </footer>
+    {footerTarget === undefined ? footer : footerTarget && createPortal(footer, footerTarget)}
   </section>
 }

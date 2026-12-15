@@ -8,7 +8,8 @@ import { Empty, Failure, Loading, message } from '../ui'
 import { ApiError, auth } from './api'
 import type { Module, Session } from './api'
 import { usePolling } from './usePolling'
-import { PosWorkspace } from './pos/PosWorkspace'
+import { OrderWorkspace } from './orders/OrderWorkspace'
+import { WaiterWorkspace } from './waiter/WaiterWorkspace'
 
 const modules = {
   POS: { name: 'Касса', icon: Monitor },
@@ -146,13 +147,13 @@ function Workspace({ session, stale, logout }: { session: Session; stale: boolea
       </button>
     </header>
     <main className="workspace-content">
-      {session.module !== 'POS' && <h1><Icon size={24} aria-hidden="true" />{name}</h1>}
+      {(session.module === 'Kitchen' || session.module === 'Office') && <h1><Icon size={24} aria-hidden="true" />{name}</h1>}
       {stale && <div className="connection" role="status"><WifiOff size={18} aria-hidden="true" />
         Связь прервана. Данные могли устареть.
       </div>}
       {error && <Failure text={error} />}
-      {session.module === 'POS' && <PosWorkspace session={session} />}
-      {session.module === 'Waiter' && <Section title="Основной зал"><Empty>Карта зала ещё не подключена.</Empty></Section>}
+      {session.module === 'POS' && <OrderWorkspace session={session} />}
+      {session.module === 'Waiter' && <WaiterWorkspace session={session} />}
       {session.module === 'Kitchen' && <Section title="Партии"><Empty>Кухонная очередь ещё не подключена.</Empty></Section>}
       {session.module === 'Office' && <OfficeShell />}
     </main>

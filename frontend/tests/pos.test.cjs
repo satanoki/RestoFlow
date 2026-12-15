@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { money, parseMinor, quoteLine, verifyBillForPrint } = require('../src/target/orders/model.ts')
-const { forgetCommand, rememberCommand, restoreCommand } = require('../src/target/pos/commandJournal.ts')
+const { forgetCommand, rememberCommand, restoreCommand } = require('../src/target/orders/commandJournal.ts')
 
 test('POS parses amounts and percentages as exact hundredths', () => {
   for (const [input, expected] of [['100', 10000], ['1,05', 105], ['2.5', 250], ['0', 0]]) {

@@ -1,5 +1,6 @@
 import { Keyboard, Search, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { Empty, Failure, Loading, message } from '../../ui'
 import { read } from '../api'
 import { usePolling } from '../usePolling'
@@ -48,16 +49,9 @@ const keyboardRows = {
   en: ['1234567890-', 'qwertyuiop[]', "asdfghjkl;'", '`zxcvbnm,.'],
 }
 
-export function Catalog({ categories, select, disabled }: {
-  categories: MenuCategory[]; select: (item: MenuItem) => void; disabled: boolean;
-}) {
+export function useCatalogSearch() {
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
-  const [category, setCategory] = useState<number | null>(null)
-  const [keyboard, setKeyboard] = useState(false)
-  const [language, setLanguage] = useState<'ru' | 'en'>('ru')
-  const scroll = useRef<HTMLDivElement>(null)
-  const input = useRef<HTMLInputElement>(null)
   const search = query.trim()
 
   useEffect(() => {
@@ -65,6 +59,43 @@ export function Catalog({ categories, select, disabled }: {
     return () => window.clearTimeout(timer)
   }, [search])
 
+  return { query, setQuery, search, debounced }
+}
+
+type CatalogSearchState = ReturnType<typeof useCatalogSearch>
+type MenuSelection = { categories: MenuCategory[]; select: (item: MenuItem) => void; disabled: boolean }
+
+export function CatalogSearch({ state, input, onSubmit, children }: {
+  state: CatalogSearchState; input?: RefObject<HTMLInputElement>; onSubmit?: () => void; children?: ReactNode;
+}) {
+  return <form className="catalog-search" onSubmit={event => {
+    event.preventDefault()
+    onSubmit?.()
+  }}>
+    <Search size={19} aria-hidden="true" />
+    <input ref={input} type="text" value={state.query} maxLength={160} placeholder="Поиск по всему меню"
+      aria-label="Поиск по всему меню" enterKeyHint="search" autoComplete="off"
+      onChange={event => state.setQuery(event.target.value)} />
+    {state.query && <button className="button icon-action" type="button" onClick={() => state.setQuery('')}
+      aria-label="Очистить поиск"><X size={19} aria-hidden="true" /></button>}
+    {children}
+  </form>
+}
+
+export function CatalogResults({ state, categories, select, disabled }: MenuSelection & { state: CatalogSearchState }) {
+  if (!state.search) return <MenuCards categories={categories} select={select} disabled={disabled} />
+  if (state.search !== state.debounced) return <Loading />
+  return <SearchResults query={state.debounced} select={select} disabled={disabled} />
+}
+
+export function Catalog({ categories, select, disabled }: MenuSelection) {
+  const state = useCatalogSearch()
+  const { query, setQuery, search, debounced } = state
+  const [category, setCategory] = useState<number | null>(null)
+  const [keyboard, setKeyboard] = useState(false)
+  const [language, setLanguage] = useState<'ru' | 'en'>('ru')
+  const scroll = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
   useEffect(() => { scroll.current?.scrollTo(0, 0) }, [category, debounced])
 
   function type(key: string) {
@@ -82,15 +113,10 @@ export function Catalog({ categories, select, disabled }: {
   return <section className="panel order-region catalog-region" aria-label="Меню">
     <div className="region-head">
       <h2>Меню</h2>
-      <div className="catalog-search">
-        <Search size={19} aria-hidden="true" />
-        <input ref={input} type="text" value={query} maxLength={160} placeholder="Поиск по всему меню"
-          aria-label="Поиск по всему меню" onChange={event => setQuery(event.target.value)} />
-        {query && <button className="button icon-action" type="button" onClick={() => setQuery('')}
-          aria-label="Очистить поиск"><X size={19} aria-hidden="true" /></button>}
+      <CatalogSearch state={state} input={input}>
         <button className="button icon-action" type="button" aria-label="Экранная клавиатура"
           aria-expanded={keyboard} onClick={() => setKeyboard(value => !value)}><Keyboard size={20} aria-hidden="true" /></button>
-      </div>
+      </CatalogSearch>
       {!search && <div className="category-list" role="group" aria-label="Категории меню">
         <button type="button" className="button" aria-pressed={category === null} onClick={() => setCategory(null)}>Все</button>
         {categories.map(group => <button type="button" key={group.id} className="button"
@@ -98,8 +124,7 @@ export function Catalog({ categories, select, disabled }: {
       </div>}
     </div>
     <div className="region-scroll catalog-scroll" ref={scroll}>
-      {search ? search === debounced ? <SearchResults query={debounced} select={select} disabled={disabled} /> : <Loading />
-        : <MenuCards categories={shown} select={select} disabled={disabled} />}
+      <CatalogResults state={state} categories={shown} select={select} disabled={disabled} />
     </div>
     {keyboard && <div className="search-keyboard" role="group" aria-label="Клавиши поиска">
       {keyboardRows[language].map(row => <div key={row}>

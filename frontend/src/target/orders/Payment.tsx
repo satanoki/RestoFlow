@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Failure, Modal } from '../../ui'
-import { money, parseMinor } from '../orders/model'
-import type { Bill, PaymentInput, PaymentMethod } from '../orders/model'
+import { money, parseMinor } from './model'
+import type { Bill, PaymentInput, PaymentMethod } from './model'
 import { paymentNames } from './Documents'
 
 export function Payment({ bill, busy, error, close, pay }: {

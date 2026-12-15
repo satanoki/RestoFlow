@@ -5,27 +5,31 @@ import { Empty, Failure, Loading, Modal, message } from '../../ui'
 import { ApiError, CommandOutcomeUnknown, prepareCommand, read } from '../api'
 import type { OrderCommandResult, Session } from '../api'
 import { usePolling } from '../usePolling'
-import { Catalog } from '../orders/Catalog'
-import { FloorMap } from '../orders/FloorMap'
-import { LineEditor } from '../orders/LineEditor'
-import { OrderPanel } from '../orders/OrderPanel'
-import type { OrderAction } from '../orders/OrderPanel'
-import { lineName, parseMinor, quoteLine } from '../orders/model'
+import { WaiterOrder } from '../waiter/WaiterOrder'
+import { Catalog } from './Catalog'
+import { FloorMap } from './FloorMap'
+import { LineEditor } from './LineEditor'
+import { OrderPanel } from './OrderPanel'
+import type { OrderAction } from './OrderPanel'
+import { lineName, parseMinor, quoteLine } from './model'
 import type {
   Bill, CloseResult, FloorTable, Guest, LineInput, MenuCategory, MenuItem, Order, OrderLine,
   OrderState, OrderSummary, PaymentInput, Waiter,
-} from '../orders/model'
+} from './model'
 import { PrintDialog, ticketFor } from './Documents'
 import type { Printable } from './Documents'
 import { Payment } from './Payment'
 import { forgetCommand, rememberCommand, restoreCommand } from './commandJournal'
-import './pos.css'
+import './order.css'
 
-async function loadHall(signal: AbortSignal) {
+async function loadPosHall(signal: AbortSignal) {
   const [tables, takeaway] = await Promise.all([
     read<FloorTable[]>('floor/', signal), read<OrderSummary[]>('orders/?channel=TAKEAWAY', signal),
   ])
   return { tables, takeaway }
+}
+async function loadWaiterHall(signal: AbortSignal) {
+  return { tables: await read<FloorTable[]>('floor/', signal), takeaway: [] }
 }
 const loadMenu = (signal?: AbortSignal) => read<MenuCategory[]>('menu/', signal)
 const loadWaiters = (signal: AbortSignal) => read<Waiter[]>('pos/waiters/', signal)
@@ -59,8 +63,9 @@ function WaiterChoice({ current }: { current?: number | null }) {
   </label>
 }
 
-export function PosWorkspace({ session }: { session: Session }) {
-  const admin = session.role === 'ADMIN'
+export function OrderWorkspace({ session, compactFooter = false }: { session: Session; compactFooter?: boolean }) {
+  const mobile = session.module === 'Waiter'
+  const admin = !mobile && session.role === 'ADMIN'
   const [orderId, setOrderId] = useState<number | null>(null)
   const [chosenGuest, setGuest] = useState<Guest>(1)
   const [mine, setMine] = useState(false)
@@ -73,7 +78,7 @@ export function PosWorkspace({ session }: { session: Session }) {
     const command = restoreCommand(sessionStorage, session)
     return command ? { command } : null
   })
-  const hall = usePolling(loadHall)
+  const hall = usePolling(mobile ? loadWaiterHall : loadPosHall)
   const menu = usePolling(loadMenu)
   const loadOrder = useCallback((signal: AbortSignal) =>
     orderId === null ? Promise.resolve(null) : read<Order>(`orders/${orderId}/`, signal), [orderId])
@@ -245,6 +250,7 @@ export function PosWorkspace({ session }: { session: Session }) {
       case 'bill': return orderCommand('bill/', 'POST')
       case 'cancelBill': return orderCommand('bill/cancel/', 'POST')
       case 'ticket': {
+        if (mobile) return
         const ticket = ticketFor(order, intent.batch, title)
         if (ticket) show({ kind: 'print', content: ticket })
         return
@@ -330,7 +336,15 @@ export function PosWorkspace({ session }: { session: Session }) {
     commandDialog?.version !== undefined && commandDialog.version !== order?.version
   const dialogError = staleDialog ? 'Заказ изменился. Закройте действие, чтобы проверить актуальные данные.' : error
 
-  return <div className="pos-screen">
+  const menuDisabled = !canEdit || !menu.fresh || !!order?.bill_requested_at
+
+  function orderPanel(footerTarget?: HTMLElement | null) {
+    return order && <OrderPanel order={order} title={title} activeGuest={guest} selectGuest={setGuest} administrator={admin}
+      disabled={!canEdit} back={() => { if (!working.current) selectOrder(null) }} action={action}
+      kitchenTickets={!mobile} footerTarget={footerTarget} compactFooter={mobile && compactFooter} />
+  }
+
+  return <div className="order-workspace">
     {pending ? <div className="connection recovery" role="status">
       <span>{error || 'Результат операции неизвестен.'}</span>
       <button className="button" type="button" disabled={busy || !hall.fresh} onClick={retry}>Повторить исходную команду</button>
@@ -339,7 +353,7 @@ export function PosWorkspace({ session }: { session: Session }) {
       <div className="connection" role="status"><WifiOff size={17} aria-hidden="true" />
         Данные могли устареть. {message(orderId === null ? hall.error : details.error)}
       </div>}
-    {orderId === null ? <div className="pos-hall">
+    {orderId === null ? <div className={mobile ? 'waiter-hall' : 'pos-hall'}>
       <section className="panel hall-region" aria-label="Основной зал">
         <div className="region-head hall-heading">
           <h1><LayoutGrid size={24} aria-hidden="true" />Основной зал</h1>
@@ -351,7 +365,7 @@ export function PosWorkspace({ session }: { session: Session }) {
         {hall.snapshot ? <FloorMap tables={!admin && mine ? tables.filter(table => table.order?.responsible_id === session.id) : tables}
           disabled={!hall.fresh || !available} onSelect={chooseTable} /> : !hall.error && <Loading />}
       </section>
-      <section className="panel takeaway-region" aria-label="Заказы навынос">
+      {!mobile && <section className="panel takeaway-region" aria-label="Заказы навынос">
         <div className="region-head"><h2><ShoppingBag size={20} aria-hidden="true" />Навынос</h2>
           <button type="button" className="button primary" disabled={!hall.fresh || !available}
             onClick={() => open({ channel: 'TAKEAWAY' })}>Новый заказ навынос</button>
@@ -361,18 +375,18 @@ export function PosWorkspace({ session }: { session: Session }) {
             <button type="button" className="button" key={item.id} disabled={!available || !hall.fresh}
               onClick={() => selectOrder(item.id)}>Заказ №{item.id}</button>) : <Empty>Открытых заказов навынос нет.</Empty>)}
         </div>
-      </section>
-    </div> : order ? <div className="pos-layout">
-      <OrderPanel order={order} title={title} activeGuest={guest} selectGuest={setGuest} administrator={admin}
-        disabled={!canEdit} back={() => { if (!working.current) selectOrder(null) }} action={action} />
+      </section>}
+    </div> : order && mobile ? <WaiterOrder panel={orderPanel}
+      categories={categories} loaded={!!menu.snapshot} error={menu.error} refresh={menu.refresh}
+      disabled={menuDisabled} select={pick} /> : order ? <div className="pos-layout">
+      {orderPanel()}
       <div className="catalog-column">
         {replacement && <div className="connection">
           <span>Выберите замену для «{lineName(replacement)}».</span>
           <button type="button" className="button" onClick={() => setReplacement(null)}>Отмена</button>
         </div>}
         {!!menu.error && <Failure text={message(menu.error)} retry={menu.refresh} />}
-        {menu.snapshot ? <Catalog categories={categories} select={pick}
-          disabled={!canEdit || !menu.fresh || !!order.bill_requested_at} /> : !menu.error && <Loading />}
+        {menu.snapshot ? <Catalog categories={categories} select={pick} disabled={menuDisabled} /> : !menu.error && <Loading />}
       </div>
     </div> : <section className="panel work-panel">
       {details.error ? <Failure text={message(details.error)} retry={details.refresh} /> : <Loading />}

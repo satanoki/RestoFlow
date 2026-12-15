@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { Failure, Modal } from '../../ui'
 import { ApiError, read } from '../api'
-import { courseNames, guestName, lineName, timeLabel, money, verifyBillForPrint } from '../orders/model'
-import type { Bill, Order, OrderLine, PaymentMethod, Sale } from '../orders/model'
+import { courseNames, guestName, lineName, timeLabel, money, verifyBillForPrint } from './model'
+import type { Bill, Order, OrderLine, PaymentMethod, Sale } from './model'
 
 export const paymentNames: Record<PaymentMethod, string> = {
   CASH: 'Наличными', CASHLESS: 'Картой', MIXED: 'Смешанная',
