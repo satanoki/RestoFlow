@@ -429,7 +429,8 @@ class BatchReadyView(CommandView):
     input_serializer = s.BatchReadyInput
 
     @command_schema(s.BatchReadyInput, s.BatchResponse,
-                    "Kitchen. Передайте все номера QUEUED с выпущенным курсом одной партии и версию заказа.")
+                    "Kitchen. Передайте все номера QUEUED с выпущенным курсом одной партии и версию заказа. "
+                    "Точный повтор исходным исполнителем возвращает квитанцию и после закрытия заказа.")
     def post(self, request, order_id, batch_no):
         return self.run(request, {"order_id": order_id, "batch_no": batch_no},
                         lambda order, version, line_nos: services.ready_batch(order, version, batch_no, line_nos))
@@ -439,7 +440,9 @@ class ReadyView(CommandView):
     roles = KITCHEN_WORK
     operation = "ready"
 
-    @command_schema(s.VersionInput, s.TransitionResponse, "Отметить готовность всей строки после выпуска курса. Kitchen.")
+    @command_schema(s.VersionInput, s.TransitionResponse,
+                    "Отметить готовность всей строки после выпуска курса. Kitchen. "
+                    "Точный повтор исходным исполнителем возвращает квитанцию и после закрытия заказа.")
     def post(self, request, order_id, line_no):
         return self.run(request, {"order_id": order_id, "line_no": line_no},
                         lambda order, version: services.change_line(order, version, line_no,

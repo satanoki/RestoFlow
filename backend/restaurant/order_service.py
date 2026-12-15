@@ -71,7 +71,9 @@ def execute(actor, module, operation, key, target, payload, action, status_code,
                 if payment_module != module:
                     raise NotFound("Квитанция оплаты не найдена.")
             if module == "Kitchen" and order.state != SalesOrder.State.OPEN:
-                raise NotFound("Заказ не найден.")
+                if (order.state != SalesOrder.State.CLOSED or command.order_id != order.pk
+                        or operation not in {"ready", "batch_ready"}):
+                    raise NotFound("Заказ не найден.")
         else:
             # A new command on a terminal order keeps the existing state-conflict response.
             require_order_channel(order, module)

@@ -4,14 +4,23 @@ type Command = ReturnType<typeof prepareCommand>
 type Owner = Pick<Session, 'id' | 'module'>
 const journalKey = ({ id, module }: Owner) => `restoflow.pending.${id}.${module}`
 
+function allowedRoute(owner: Owner, path: string, method: Command['method']) {
+  if (owner.module === 'Kitchen') {
+    return method === 'POST' && (
+      /^orders\/[1-9]\d*\/(lines|batches)\/[1-9]\d*\/ready\/$/.test(path) ||
+      /^menu\/(items|variants|modifiers)\/[1-9]\d*\/availability\/$/.test(path)
+    )
+  }
+  return path.startsWith('orders/') && ['POST', 'PATCH', 'DELETE'].includes(method)
+}
+
 export function restoreCommand(storage: Storage, owner: Owner): Command | null {
   try {
     const raw = storage.getItem(journalKey(owner))
     if (!raw) return null
     const command: Command = JSON.parse(raw)
     if (command.context?.id !== owner.id || command.context.module !== owner.module ||
-        typeof command.path !== 'string' || !command.path.startsWith('orders/') ||
-        !['POST', 'PATCH', 'DELETE'].includes(command.method) ||
+        typeof command.path !== 'string' || !allowedRoute(owner, command.path, command.method) ||
         !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(command.key) ||
         (command.body !== undefined && typeof command.body !== 'string')) return null
     return Object.freeze({ ...command, context: Object.freeze({ id: owner.id, module: owner.module }) })

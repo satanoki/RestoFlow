@@ -225,6 +225,87 @@ class APIBoundaryTests(APIBase):
         self.successful(admin, root + "cancel/", {"version": done["version"], "reason": "Отказ"})
         self.assert_no_finance(self.successful(cook, path, data, 404, key=key))
 
+    def test_closed_order_replays_original_line_ready_receipt(self):
+        self.assert_closed_order_ready_replay("COOK", batch_ready=False)
+
+    def test_closed_order_replays_original_batch_ready_receipt(self):
+        self.assert_closed_order_ready_replay("ADMIN", batch_ready=True)
+
+    def assert_closed_order_ready_replay(self, role, *, batch_ready):
+        waiter = self.login("WAITER")
+        executor = self.login(role, "Kitchen")
+        executor_id = self.get(executor, "/api/auth/me/").json()["id"]
+        headers = {"HTTP_X_RESTOFLOW_COMMAND_CONTEXT": f"{executor_id}:Kitchen"}
+        order = self.successful(waiter, "/api/orders/", {"table_id": self.table.pk}, 201)
+        order_id, version = order["order_id"], order["version"]
+        root = f"/api/orders/{order_id}/"
+        line_nos = []
+        for number in range(2 if batch_ready else 1):
+            line = self.successful(waiter, root + "lines/", {
+                "version": version, "variant_id": self.variant.pk, "quantity": 1,
+                "comment": str(number), "modifiers": [{"id": self.modifier.pk, "quantity": 1}],
+            }, 201)
+            version = line["version"]
+            line_nos.append(line["line_no"])
+        batch = self.successful(waiter, root + "batches/", {"version": version, "line_nos": line_nos}, 201)
+        resource, number = ("batches", batch["batch_no"]) if batch_ready else ("lines", line_nos[0])
+        path = f"{root}{resource}/{number}/ready/"
+        data = {"version": batch["version"]}
+        if batch_ready:
+            data["line_nos"] = line_nos
+
+        key = uuid4()
+        # Capture the server response for comparison, as if Kitchen never received it.
+        original = self.successful(executor, path, data, key=key, **headers)
+        version = original["version"]
+        for line_no in line_nos:
+            served = self.successful(waiter, root + f"lines/{line_no}/serve/",
+                                     {"version": version, "target_state": "SERVED"})
+            version = served["version"]
+        bill = self.successful(waiter, root + "bill/", {"version": version})
+        total = bill["total_minor"]
+        closed = self.successful(waiter, root + "payment/", {
+            "version": bill["version"], "expected_total_minor": total, "method": "CASHLESS",
+            "cash_minor": 0, "card_minor": total, "cash_received_minor": 0,
+        })
+        closed_order = SalesOrder.objects.filter(pk=order_id)
+        lines = OrderLine.objects.filter(order_id=order_id).order_by("line_no")
+        order_before, lines_before = closed_order.values().get(), list(lines.values())
+        audit_count = AuditEvent.objects.count()
+        receipt_count = IdempotentCommand.objects.count()
+        payment_count = Payment.objects.count()
+
+        reloaded = self.login(role, "Kitchen")
+        self.assertEqual(self.get(reloaded, "/api/kitchen/batches/").json(), [])
+        self.assertEqual(self.get(reloaded, root).status_code, 403)
+        self.assertEqual(self.get(reloaded, root + "sale/").status_code, 403)
+        actual = self.successful(reloaded, path, data, key=key, **headers)
+        self.assertEqual(actual, original)
+        self.assert_no_finance(actual)
+        self.assert_no_finance(self.successful(reloaded, path, dict(data, version=version), 409, key=key, **headers))
+        if batch_ready:
+            self.successful(reloaded, path, dict(data, line_nos=line_nos[:1]), 409, key=key, **headers)
+        different_target = f"{root}{resource}/{number + 1}/ready/"
+        self.successful(reloaded, different_target, data, 409, key=key, **headers)
+        self.successful(reloaded, path, dict(data, version=closed["version"]), 409, **headers)
+
+        other = self.login("ADMIN" if role == "COOK" else "COOK", "Kitchen")
+        self.assert_no_finance(self.successful(other, path, data, 409, key=key))
+        wrong_context = self.successful(other, path, data, 409, key=key, **headers)
+        self.assertEqual(wrong_context["code"], "session_context_changed")
+        if role == "ADMIN":
+            self.successful(self.login("ADMIN", "POS"), path, data, 403, key=key)
+        Employee.objects.filter(pk=executor_id).update(is_active=False)
+        self.successful(reloaded, path, data, 401, key=key, **headers)
+
+        self.assertEqual(closed_order.values().get(), order_before)
+        self.assertEqual(order_before["version"], closed["version"])
+        self.assertEqual(list(lines.values()), lines_before)
+        self.assertTrue(all(line["state"] == OrderLine.State.SERVED for line in lines_before))
+        self.assertEqual(AuditEvent.objects.count(), audit_count)
+        self.assertEqual(IdempotentCommand.objects.count(), receipt_count)
+        self.assertEqual(Payment.objects.count(), payment_count)
+
     def test_kitchen_stop_errors_and_replays_are_finance_free(self):
         cook = self.login("COOK")
         path = f"/api/menu/variants/{self.variant.pk}/availability/"

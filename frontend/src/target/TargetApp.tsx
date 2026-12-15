@@ -10,6 +10,7 @@ import type { Module, Session } from './api'
 import { usePolling } from './usePolling'
 import { OrderWorkspace } from './orders/OrderWorkspace'
 import { WaiterWorkspace } from './waiter/WaiterWorkspace'
+import { KitchenWorkspace } from './kitchen/KitchenWorkspace'
 
 const modules = {
   POS: { name: 'Касса', icon: Monitor },
@@ -154,7 +155,7 @@ function Workspace({ session, stale, logout }: { session: Session; stale: boolea
       {error && <Failure text={error} />}
       {session.module === 'POS' && <OrderWorkspace session={session} />}
       {session.module === 'Waiter' && <WaiterWorkspace session={session} />}
-      {session.module === 'Kitchen' && <Section title="Партии"><Empty>Кухонная очередь ещё не подключена.</Empty></Section>}
+      {session.module === 'Kitchen' && <KitchenWorkspace session={session} />}
       {session.module === 'Office' && <OfficeShell />}
     </main>
   </div>
