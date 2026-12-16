@@ -1,6 +1,5 @@
-from .settings_postgres import *  # noqa: F403
+from .settings_postgres import *
 from .settings_postgres import DATABASES as POSTGRES_DATABASES
-
 
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
 DATABASES = {

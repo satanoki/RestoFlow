@@ -1,14 +1,13 @@
 import os
 
-from .settings import (
-    ALLOWED_HOSTS,
-    DEFAULT_AUTO_FIELD,
-    LANGUAGE_CODE,
-    MIDDLEWARE,
-    REST_FRAMEWORK,
-    TIME_ZONE,
-    USE_TZ,
-)
+from . import settings as base_settings
+
+ALLOWED_HOSTS = base_settings.ALLOWED_HOSTS
+DEFAULT_AUTO_FIELD = base_settings.DEFAULT_AUTO_FIELD
+LANGUAGE_CODE = base_settings.LANGUAGE_CODE
+MIDDLEWARE = base_settings.MIDDLEWARE
+TIME_ZONE = base_settings.TIME_ZONE
+USE_TZ = base_settings.USE_TZ
 
 DEBUG = False
 SECRET_KEY = os.environ["RESTOFLOW_DJANGO_SECRET_KEY"]
@@ -38,7 +37,7 @@ SESSION_COOKIE_HTTPONLY = True
 STATIC_URL = "/static/"
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True}]
 REST_FRAMEWORK = {
-    **REST_FRAMEWORK,
+    **base_settings.REST_FRAMEWORK,
     "DEFAULT_AUTHENTICATION_CLASSES": ["restaurant.access.VersionedSessionAuthentication"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],

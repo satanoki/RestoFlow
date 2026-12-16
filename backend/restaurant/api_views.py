@@ -8,21 +8,41 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    PolymorphicProxySerializer,
+    extend_schema,
+)
 from rest_framework.exceptions import NotFound, ParseError, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import api_serializers as s, order_queries as queries, order_service as services
-from . import audit_queries, employee_service, history_queries, menu_search, menu_service, report_csv, report_service
-from .access import OFFICE, HISTORY, KITCHEN_WORK, ORDER_WORK, require_context
+from . import api_serializers as s
+from . import (
+    audit_queries,
+    employee_service,
+    history_queries,
+    menu_search,
+    menu_service,
+    report_csv,
+    report_service,
+)
+from . import order_queries as queries
+from . import order_service as services
+from .access import HISTORY, KITCHEN_WORK, OFFICE, ORDER_WORK, require_context
 from .api_errors import Conflict, LoginFailed, PinLoginReporterFilter
 from .models import (
-    Employee, ItemModifier, ItemModifierGroup, MenuCategory, MenuItem, MenuVariant, OrderLine, SalesOrder,
+    Employee,
+    ItemModifier,
+    ItemModifierGroup,
+    MenuCategory,
+    MenuItem,
+    MenuVariant,
+    OrderLine,
+    SalesOrder,
 )
-
 
 CSRF = OpenApiParameter("X-CSRFToken", OpenApiTypes.STR, OpenApiParameter.HEADER, required=True,
                         description="Токен из GET /api/auth/csrf/. После входа получите новый токен.")
@@ -56,8 +76,8 @@ def employee_data(request):
 
 
 class CsrfView(APIView):
-    permission_classes = [AllowAny]
-    authentication_classes = []
+    permission_classes = (AllowAny,)
+    authentication_classes = ()
 
     @extend_schema(responses={200: s.CsrfResponse}, description="Получить CSRF-токен перед изменяющим запросом.")
     @method_decorator(never_cache)
@@ -68,8 +88,8 @@ class CsrfView(APIView):
 @method_decorator(csrf_protect, name="dispatch")
 @method_decorator(sensitive_post_parameters(), name="dispatch")
 class LoginView(APIView):
-    permission_classes = [AllowAny]
-    authentication_classes = []
+    permission_classes = (AllowAny,)
+    authentication_classes = ()
 
     @sensitive_variables()
     def dispatch(self, request, *args, **kwargs):
@@ -678,7 +698,7 @@ class CsvRenderer(BaseRenderer):
 
 @method_decorator(never_cache, name="dispatch")
 class ReportCsvView(APIView):
-    renderer_classes = [CsvRenderer]
+    renderer_classes = (CsvRenderer,)
 
     @extend_schema(parameters=[s.ReportInput], responses={
         (200, "text/csv"): OpenApiTypes.BINARY,

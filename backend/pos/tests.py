@@ -1,11 +1,42 @@
+import os
 from datetime import timedelta
+from io import StringIO
+from unittest.mock import patch
 from uuid import uuid4
 
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from .models import Category, Dish, Employee, Order, OrderEvent, Table
+
+
+class DemoSeedTests(TestCase):
+    def test_create_requires_password_and_repeat_preserves_existing_credentials(self):
+        output = StringIO()
+        with (
+            patch.dict(os.environ, clear=True),
+            patch("sys.stdin.isatty", return_value=False),
+            self.assertRaisesMessage(CommandError, "RESTOFLOW_LEGACY_DEMO_PASSWORD"),
+        ):
+            call_command("seed_demo", stdout=output)
+        self.assertFalse(Employee.objects.exists())
+
+        password = uuid4().hex
+        with patch.dict(os.environ, {"RESTOFLOW_LEGACY_DEMO_PASSWORD": password}):
+            call_command("seed_demo", stdout=output)
+        self.assertEqual(Employee.objects.count(), 3)
+        admin = Employee.objects.get(username="demo_admin")
+        self.assertTrue(admin.check_password(password))
+        saved = admin.password
+
+        with patch.dict(os.environ, clear=True), patch("sys.stdin.isatty", return_value=False):
+            call_command("seed_demo", stdout=output)
+        admin.refresh_from_db()
+        self.assertEqual(admin.password, saved)
+        self.assertNotIn(password, output.getvalue())
 
 
 class PosTests(TestCase):

@@ -2,7 +2,15 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from .models import (
-    AuditEvent, IdempotentCommand, ItemModifier, ItemModifierGroup, MenuCategory, MenuItem, MenuVariant, OrderLine, LineModifier,
+    AuditEvent,
+    IdempotentCommand,
+    ItemModifier,
+    ItemModifierGroup,
+    LineModifier,
+    MenuCategory,
+    MenuItem,
+    MenuVariant,
+    OrderLine,
 )
 from .order_queries import MONEY_MAX
 from .test_api import APIBase
@@ -96,9 +104,11 @@ class MenuTests(APIBase):
         self.assertEqual(IdempotentCommand.objects.count(), 1)
 
     def test_audit_failure_rolls_back_creation(self):
-        with patch.object(AuditEvent.objects, "create", side_effect=RuntimeError("audit")):
-            with self.assertRaises(RuntimeError):
-                self.create("categories", {"name": "Откат", "sort_order": 0})
+        with (
+            patch.object(AuditEvent.objects, "create", side_effect=RuntimeError("audit")),
+            self.assertRaises(RuntimeError),
+        ):
+            self.create("categories", {"name": "Откат", "sort_order": 0})
         self.assertFalse(MenuCategory.objects.filter(name="Откат").exists())
         self.assertFalse(IdempotentCommand.objects.exists())
 

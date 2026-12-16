@@ -3,8 +3,16 @@ from uuid import uuid4
 from rest_framework.test import APIClient
 
 from .models import (
-    AuditEvent, DiningTable, Employee, IdempotentCommand, ItemModifier, MenuItem, MenuVariant, OrderLine,
-    Payment, SalesOrder,
+    AuditEvent,
+    DiningTable,
+    Employee,
+    IdempotentCommand,
+    ItemModifier,
+    MenuItem,
+    MenuVariant,
+    OrderLine,
+    Payment,
+    SalesOrder,
 )
 from .test_api import APIBase
 

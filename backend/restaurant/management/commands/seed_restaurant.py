@@ -5,9 +5,15 @@ from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, connection, transaction
 
-from ...models import DiningTable, ItemModifier, ItemModifierGroup, MenuCategory, MenuItem, MenuVariant
+from ...models import (
+    DiningTable,
+    ItemModifier,
+    ItemModifierGroup,
+    MenuCategory,
+    MenuItem,
+    MenuVariant,
+)
 from ...order_queries import MONEY_MAX
-
 
 SEED_DIR = Path(__file__).resolve().parents[4] / "seed_data"
 INTEGER_MAX = 2**31 - 1

@@ -1,10 +1,19 @@
 from datetime import date, datetime, timedelta, timezone
+from typing import ClassVar
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
 from .models import (
-    ItemModifier, ItemModifierGroup, KitchenBatch, LineModifier, MenuVariant, OrderGuest, OrderLine, Payment, SalesOrder,
+    ItemModifier,
+    ItemModifierGroup,
+    KitchenBatch,
+    LineModifier,
+    MenuVariant,
+    OrderGuest,
+    OrderLine,
+    Payment,
+    SalesOrder,
 )
 from .report_service import period_dates, rounded_ratio
 from .test_postgres_races import PostgreSQLOrderFixture
@@ -22,7 +31,7 @@ class PeriodTests(SimpleTestCase):
 
 class ReportFixture(PostgreSQLOrderFixture):
     url = "/api/reports/sales/"
-    filters = {"start": "2026-12-01", "end": "2026-12-01"}
+    filters: ClassVar[dict[str, str]] = {"start": "2026-12-01", "end": "2026-12-01"}
 
     def setUp(self):
         super().setUp()

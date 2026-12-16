@@ -30,9 +30,11 @@ def check_transition(employee, before):
             others = Employee.objects.filter(is_active=True, role=Employee.Role.ADMIN).exclude(pk=employee.pk)
             if not others.exists():
                 raise Conflict("Необходим хотя бы один активный администратор.")
-        if before["role"] == Employee.Role.WAITER:
-            if SalesOrder.objects.filter(responsible=employee, state=SalesOrder.State.OPEN).exists():
-                raise Conflict("Сначала передайте открытые заказы другому официанту.")
+        if (
+            before["role"] == Employee.Role.WAITER
+            and SalesOrder.objects.filter(responsible=employee, state=SalesOrder.State.OPEN).exists()
+        ):
+            raise Conflict("Сначала передайте открытые заказы другому официанту.")
 
 
 @transaction.atomic

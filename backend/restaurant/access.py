@@ -16,7 +16,6 @@ from .api_errors import LoginUnavailable
 from .dal import consume_pin_attempt
 from .models import Employee
 
-
 MODULES = {
     Employee.Role.WAITER: ("POS", "Waiter"),
     Employee.Role.COOK: ("Kitchen",),

@@ -13,12 +13,21 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from . import dal, report_service
-from .test_api import TEST_ENV
 from .models import (
-    AuditEvent, DiningTable, Employee, IdempotentCommand, KitchenBatch, MenuCategory, MenuItem, MenuVariant,
-    OrderGuest, OrderLine, Payment, SalesOrder,
+    AuditEvent,
+    DiningTable,
+    Employee,
+    IdempotentCommand,
+    KitchenBatch,
+    MenuCategory,
+    MenuItem,
+    MenuVariant,
+    OrderGuest,
+    OrderLine,
+    Payment,
+    SalesOrder,
 )
-
+from .test_api import TEST_ENV
 
 BACKEND = "restaurant.access.PinBackend"
 
@@ -467,9 +476,11 @@ class PostgreSQLRaceTests(PostgreSQLOrderFixture):
                 self.expect(pool.submit(pay).result(timeout=8), 200)
             return original(ids)
 
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            with patch.object(report_service, "group_modifiers", side_effect=during_report) as hook:
-                first = self.expect(office.get("/api/reports/sales/", secure=True), 200)
+        with (
+            ThreadPoolExecutor(max_workers=1) as pool,
+            patch.object(report_service, "group_modifiers", side_effect=during_report) as hook,
+        ):
+            first = self.expect(office.get("/api/reports/sales/", secure=True), 200)
         self.assertEqual((first["sales"], first["guests"], first["dishes"], first["discount_minor"]), (0, 0, [], 0))
         second = self.expect(office.get("/api/reports/sales/", secure=True), 200)
         self.assertEqual((second["sales"], second["guests"], second["revenue_minor"]), (1, 1, 1200))
@@ -489,9 +500,11 @@ class PostgreSQLRollbackTests(PostgreSQLOrderFixture):
             self.assertEqual(SalesOrder.objects.get(pk=order.pk).state, "CLOSED")
             raise RuntimeError("Injected receipt failure")
 
-        with patch.object(IdempotentCommand.objects, "create", side_effect=fail_receipt):
-            with self.assertRaisesMessage(RuntimeError, "Injected receipt failure"):
-                self.command(client, path, body, key)
+        with (
+            patch.object(IdempotentCommand.objects, "create", side_effect=fail_receipt),
+            self.assertRaisesMessage(RuntimeError, "Injected receipt failure"),
+        ):
+            self.command(client, path, body, key)
         with connection.Database.connect(**connection.get_connection_params()) as observer, observer.cursor() as cursor:
             cursor.execute(
                 "SELECT state, version, closed_at, closed_total_minor, bill_requested_at, table_id, "

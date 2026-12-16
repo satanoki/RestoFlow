@@ -6,8 +6,15 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from . import dal
-from .models import DiningTable, Employee, KitchenBatch, OrderGuest, OrderLine, Payment, SalesOrder
-
+from .models import (
+    DiningTable,
+    Employee,
+    KitchenBatch,
+    OrderGuest,
+    OrderLine,
+    Payment,
+    SalesOrder,
+)
 
 BIGINT_MAX = 2**63 - 1
 MONEY_MAX = 2**53 - 1

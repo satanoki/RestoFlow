@@ -4,8 +4,17 @@ from uuid import uuid4
 from django.utils import timezone
 
 from .models import (
-    AuditEvent, DiningTable, Employee, IdempotentCommand, ItemModifier, KitchenBatch, LineModifier,
-    MenuVariant, OrderGuest, OrderLine, SalesOrder,
+    AuditEvent,
+    DiningTable,
+    Employee,
+    IdempotentCommand,
+    ItemModifier,
+    KitchenBatch,
+    LineModifier,
+    MenuVariant,
+    OrderGuest,
+    OrderLine,
+    SalesOrder,
 )
 from .order_queries import MONEY_MAX
 from .test_api import APIBase
@@ -89,6 +98,7 @@ class OrderManagementTests(APIBase):
         root, opened = self.open()
         self.write("delete", root + "guests/1/?version=1", status=409)
         second = self.successful(self.pos, root + "guests/", {"version": 1}, status=201)
+        self.assertEqual(second["guest_no"], 2)
         self.write("delete", root + "guests/2/?version=2")
         third = self.successful(self.pos, root + "guests/", {"version": 3}, status=201)
         self.assertEqual(third["guest_no"], 3)
@@ -162,9 +172,11 @@ class OrderManagementTests(APIBase):
         self.assertEqual(sent.state, "QUEUED")
 
         key = uuid4()
-        with patch.object(IdempotentCommand.objects, "create", side_effect=RuntimeError("test rollback")):
-            with self.assertRaises(RuntimeError):
-                self.post(admin, replace, command, key=key)
+        with (
+            patch.object(IdempotentCommand.objects, "create", side_effect=RuntimeError("test rollback")),
+            self.assertRaises(RuntimeError),
+        ):
+            self.post(admin, replace, command, key=key)
         sent.refresh_from_db()
         self.assertEqual(sent.state, "QUEUED")
         self.assertFalse(OrderLine.objects.filter(order_id=sent.order_id, line_no=2).exists())

@@ -18,10 +18,22 @@ from rest_framework.test import APIClient
 from .access import PinBackend, digest, pin_hashes, pin_keys
 from .dal import consume_pin_attempt
 from .models import (
-    AuditEvent, DiningTable, Employee, IdempotentCommand, ItemModifier, ItemModifierGroup, KitchenBatch,
-    MenuCategory, MenuItem, MenuVariant, OrderGuest, OrderLine, Payment, PinAttemptBucket, SalesOrder,
+    AuditEvent,
+    DiningTable,
+    Employee,
+    IdempotentCommand,
+    ItemModifier,
+    ItemModifierGroup,
+    KitchenBatch,
+    MenuCategory,
+    MenuItem,
+    MenuVariant,
+    OrderGuest,
+    OrderLine,
+    Payment,
+    PinAttemptBucket,
+    SalesOrder,
 )
-
 
 # Fictitious inputs for the transient PostgreSQL test database.
 TEST_ENV = {
@@ -102,7 +114,6 @@ class PinSessionTests(APIBase):
     def test_pin_backend_masks_sensitive_traceback_locals(self):
         request = RequestFactory().post("/api/auth/login/", secure=True)
         pin = TEST_ENV["RESTOFLOW_DEMO_WAITER_PIN"]
-        keys = pin_keys()
         inspected = []
         with patch("restaurant.access.pin_hashes", side_effect=RuntimeError("Synthetic backend failure")):
             try:
@@ -128,9 +139,11 @@ class PinSessionTests(APIBase):
 
         for target in ("restaurant.api_serializers.Pin.to_internal_value", "restaurant.access.check_password"):
             with self.subTest(target=target):
-                with patch(target, side_effect=RuntimeError(" ".join(secrets))):
-                    with self.assertLogs("django.request", level="ERROR") as logged:
-                        response = self.post(client, "/api/auth/login/", payload)
+                with (
+                    patch(target, side_effect=RuntimeError(" ".join(secrets))),
+                    self.assertLogs("django.request", level="ERROR") as logged,
+                ):
+                    response = self.post(client, "/api/auth/login/", payload)
                 self.assertEqual(response.status_code, 500)
                 request = response.wsgi_request
                 self.assertEqual(request.content_type, "application/json")
@@ -152,9 +165,11 @@ class PinSessionTests(APIBase):
         self.assertEqual(self.waiter.pin_lookup, lookup)
         self.assertNotEqual(self.waiter.password, pin)
         self.assertTrue(check_password(transformed, self.waiter.password))
-        with patch.dict(os.environ, {"RESTOFLOW_DEMO_ADMIN_PIN": pin}):
-            with self.assertRaisesMessage(CommandError, "Demo PINs must be distinct"):
-                call_command("seed_demo_employees", stdout=StringIO())
+        with (
+            patch.dict(os.environ, {"RESTOFLOW_DEMO_ADMIN_PIN": pin}),
+            self.assertRaisesMessage(CommandError, "Demo PINs must be distinct"),
+        ):
+            call_command("seed_demo_employees", stdout=StringIO())
         self.assertEqual(Employee.objects.count(), 3)
 
     def test_login_csrf_pin_format_secure_session_and_logout(self):

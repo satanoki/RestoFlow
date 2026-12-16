@@ -4,9 +4,7 @@ from django.http import FileResponse, Http404
 from django.urls import path
 from django.views.decorators.http import require_safe
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
-
 from restaurant import api_views as api
-
 
 SWAGGER_ASSETS = {
     "swagger-ui.css": "text/css",

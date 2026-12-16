@@ -9,12 +9,28 @@ from . import dal
 from .access import require_current_access
 from .api_errors import Conflict
 from .models import (
-    AuditEvent, Employee, IdempotentCommand, KitchenBatch, LineModifier, MenuVariant,
-    OrderGuest, OrderLine, Payment, SalesOrder,
+    AuditEvent,
+    Employee,
+    IdempotentCommand,
+    KitchenBatch,
+    LineModifier,
+    MenuVariant,
+    OrderGuest,
+    OrderLine,
+    Payment,
+    SalesOrder,
 )
 from .order_queries import (
-    BIGINT_MAX, INT_MAX, bill_data, checked_minor, get_order, group_modifiers, line_total, require_order_channel,
-    require_order_scope, totals,
+    BIGINT_MAX,
+    INT_MAX,
+    bill_data,
+    checked_minor,
+    get_order,
+    group_modifiers,
+    line_total,
+    require_order_channel,
+    require_order_scope,
+    totals,
 )
 
 
@@ -75,10 +91,12 @@ def execute(actor, module, operation, key, target, payload, action, status_code,
                 require_order_channel(order, module)
                 if payment_module != module:
                     raise NotFound("Квитанция оплаты не найдена.")
-            if module == "Kitchen" and order.state != SalesOrder.State.OPEN:
-                if (order.state != SalesOrder.State.CLOSED or command.order_id != order.pk
-                        or operation not in {"ready", "batch_ready"}):
-                    raise NotFound("Заказ не найден.")
+            if (
+                module == "Kitchen" and order.state != SalesOrder.State.OPEN
+                and (order.state != SalesOrder.State.CLOSED or command.order_id != order.pk
+                     or operation not in {"ready", "batch_ready"})
+            ):
+                raise NotFound("Заказ не найден.")
         else:
             # A new command on a terminal order keeps the existing state-conflict response.
             require_order_channel(order, module)

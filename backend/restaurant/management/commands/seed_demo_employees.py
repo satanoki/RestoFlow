@@ -3,7 +3,6 @@ import sys
 from getpass import getpass
 
 from django.conf import settings
-
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, connection, transaction
@@ -12,7 +11,6 @@ from django.views.decorators.debug import sensitive_variables
 from ...access import pin_hashes, pin_keys, valid_pin
 from ...api_errors import LoginUnavailable
 from ...models import Employee
-
 
 DEMO_EMPLOYEES = (
     ("demo_admin", "Демо-администратор", Employee.Role.ADMIN),

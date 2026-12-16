@@ -7,7 +7,6 @@ from rest_framework.exceptions import NotFound
 from .models import Employee, SalesOrder
 from .order_queries import order_details, payment_data
 
-
 MOSCOW = ZoneInfo("Europe/Moscow")
 
 

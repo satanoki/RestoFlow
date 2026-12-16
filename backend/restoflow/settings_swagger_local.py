@@ -1,4 +1,4 @@
-from .settings_postgres import *  # noqa: F403
+from .settings_postgres import *
 from .settings_postgres import DATABASES as POSTGRES_DATABASES
 
 # The Swagger scenario writes to a separate database on the existing local server.

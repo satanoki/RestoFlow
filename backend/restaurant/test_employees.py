@@ -97,9 +97,11 @@ class StaffTests(APIBase):
         self.office.raise_request_exception = False
         pin = "0099"
         secrets = (pin, *pin_hashes(pin, pin_keys()), "private-marker")
-        with patch.object(AuditEvent.objects, "create", side_effect=ValueError(" ".join(secrets))):
-            with self.assertLogs("django.request", "ERROR") as logged:
-                response = self.post(self.office, self.path, {"display_name": "Ошибка", "role": "COOK", "pin": pin})
+        with (
+            patch.object(AuditEvent.objects, "create", side_effect=ValueError(" ".join(secrets))),
+            self.assertLogs("django.request", "ERROR") as logged,
+        ):
+            response = self.post(self.office, self.path, {"display_name": "Ошибка", "role": "COOK", "pin": pin})
         self.assertEqual(response.status_code, 500)
         self.assertIsNone(response.exc_info[1].__context__)
         request = response.wsgi_request

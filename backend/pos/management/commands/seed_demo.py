@@ -1,13 +1,18 @@
+import os
+import sys
 from datetime import datetime, time, timedelta
+from getpass import getpass
 from random import Random
 
-from django.core.management.base import BaseCommand
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 
 from pos.models import Category, Dish, Employee, Order, OrderEvent, OrderItem, Table
 
-DEMO_PASSWORD = "Demo2026!"
 STAFF = [
     ("demo_admin", "Анна", "Администратор", "admin"),
     ("demo_waiter", "Максим", "Официант", "waiter"),
@@ -33,10 +38,25 @@ class Command(BaseCommand):
     help = "Добавить вымышленные данные для локальной демонстрации."
 
     @transaction.atomic
+    @sensitive_variables("password")
     def handle(self, *args, **options):
-        for username, name, surname, role in STAFF:
-            if not Employee.objects.filter(username=username).exists():
-                Employee.objects.create_user(username=username, password=DEMO_PASSWORD,
+        existing = set(Employee.objects.filter(username__in=[entry[0] for entry in STAFF])
+                       .values_list("username", flat=True))
+        missing = [entry for entry in STAFF if entry[0] not in existing]
+        if missing:
+            password = os.environ.get("RESTOFLOW_LEGACY_DEMO_PASSWORD")
+            if password is None:
+                if not sys.stdin.isatty():
+                    raise CommandError("Введите пароль в терминале или задайте RESTOFLOW_LEGACY_DEMO_PASSWORD.")
+                password = getpass("Пароль для новых демонстрационных сотрудников: ")
+            if not password.strip():
+                raise CommandError("Пароль для демонстрационных сотрудников не может быть пустым.")
+            try:
+                validate_password(password)
+            except ValidationError as error:
+                raise CommandError(" ".join(error.messages)) from None
+            for username, name, surname, role in missing:
+                Employee.objects.create_user(username=username, password=password,
                                              first_name=name, last_name=surname, role=role)
         dishes = []
         for category_name, entries in MENU.items():

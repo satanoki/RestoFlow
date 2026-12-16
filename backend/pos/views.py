@@ -2,7 +2,7 @@ import json
 from datetime import timedelta
 
 from django.contrib.auth import authenticate, login, logout
-from django.db.models import Count, OuterRef, Subquery, Sum, Q
+from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import TruncDate
 from django.http import JsonResponse
 from django.utils import timezone
@@ -15,10 +15,18 @@ from rest_framework.response import Response
 
 from .models import Category, Dish, Employee, Order, OrderItem, Table
 from .serializers import (
-    CategorySerializer, CreateOrderInput, DateRange, DishSerializer, EditOrderInput,
-    EmployeeSerializer, OrderSerializer, PaymentInput, StatusInput, TableSerializer,
+    CategorySerializer,
+    CreateOrderInput,
+    DateRange,
+    DishSerializer,
+    EditOrderInput,
+    EmployeeSerializer,
+    OrderSerializer,
+    PaymentInput,
+    StatusInput,
+    TableSerializer,
 )
-from .services import Conflict, TERMINAL, create_order, employee_role, update_order
+from .services import TERMINAL, Conflict, create_order, employee_role, update_order
 
 ADMIN, WAITER, COOK = Employee.Role
 S = Order.Status
@@ -49,7 +57,7 @@ def session(request):
         body = json.loads(request.body)
         username, password = body["username"], body["password"]
         if not isinstance(username, str) or not isinstance(password, str):
-            raise ValueError
+            raise TypeError
     except (ValueError, KeyError, TypeError):
         return JsonResponse({"detail": "Укажите логин и пароль."}, status=400)
     user = authenticate(request, username=username, password=password)

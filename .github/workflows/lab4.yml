@@ -1,0 +1,51 @@
+name: Lab 4 checks
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lab4:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.17'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.14.0'
+      - name: Install checked dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/lab4-app"
+          python -m venv "$RUNNER_TEMP/lab4-tools"
+          "$RUNNER_TEMP/lab4-app/bin/python" -m pip install -r backend/requirements-test.txt
+          "$RUNNER_TEMP/lab4-tools/bin/python" -m pip install -r scripts/requirements-lab4.txt
+          npm ci --prefix frontend
+      - name: Run Lab 4 checks
+        run: |
+          "$RUNNER_TEMP/lab4-app/bin/python" -B scripts/check-lab4.py \
+            --tools-python "$RUNNER_TEMP/lab4-tools/bin/python" \
+            --ci-artifacts "$RUNNER_TEMP/restoflow-lab4-report"
+      - name: Save shareable reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: restoflow-lab4
+          path: |
+            ${{ runner.temp }}/restoflow-lab4-report/coverage.html
+            ${{ runner.temp }}/restoflow-lab4-report/coverage.json
+            ${{ runner.temp }}/restoflow-lab4-report/diagnostics.json
+            ${{ runner.temp }}/restoflow-lab4-report/dependency-audit.json
+            ${{ runner.temp }}/restoflow-lab4-report/results.json
+          if-no-files-found: warn
+          retention-days: 7

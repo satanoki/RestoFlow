@@ -9,7 +9,6 @@ from .models import ItemModifier, ItemModifierGroup, MenuCategory, MenuItem, Men
 from .order_queries import BIGINT_MAX, checked_minor
 from .order_service import begin_command, record_command, require_expected_fields
 
-
 # Parent links below the dish are immutable. Resolve the dish first, then
 # re-read the full path after acquiring the same lock as add/send.
 ITEM_PATH = {MenuItem: "pk", MenuVariant: "item_id", ItemModifierGroup: "variant__item_id",

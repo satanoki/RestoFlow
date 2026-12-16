@@ -1,7 +1,6 @@
 from .history_queries import date_bounds
 from .models import AuditEvent
 
-
 ORDER_FIELDS = {
     "version", "state", "order_state", "table_id", "responsible_id", "responsible_name", "discount_bp",
     "guest_no", "line_no", "variant_id", "quantity", "course_no", "batch_no", "line_state", "total_minor",

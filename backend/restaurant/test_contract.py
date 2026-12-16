@@ -5,7 +5,17 @@ from drf_spectacular.generators import SchemaGenerator
 from jsonschema import Draft4Validator
 
 from . import api_serializers as inputs
-from .models import AuditEvent, Employee, IdempotentCommand, KitchenBatch, MenuVariant, OrderGuest, OrderLine, Payment, SalesOrder
+from .models import (
+    AuditEvent,
+    Employee,
+    IdempotentCommand,
+    KitchenBatch,
+    MenuVariant,
+    OrderGuest,
+    OrderLine,
+    Payment,
+    SalesOrder,
+)
 from .test_api import APIBase
 
 
