@@ -206,6 +206,10 @@ def audit_dependencies(artifacts, tools_python, npm, results):
     return summary
 
 
+def tools_interpreter(path):
+    return str(Path(path).absolute())
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run local RestoFlow Lab 4 checks.")
     parser.add_argument("--tools-python", default=sys.executable, help="Python with Ruff, Bandit and pip-audit installed")
@@ -215,7 +219,7 @@ def main():
     npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
     if not node or not npm:
         parser.error("Node.js and npm must be available on PATH")
-    tools_python = str(Path(args.tools_python).resolve())
+    tools_python = tools_interpreter(args.tools_python)
     run_id = secrets.token_hex(6)
     project = f"restoflow-lab4-{run_id}"
     artifacts = ROOT / ".local-compose" / "lab4" / run_id

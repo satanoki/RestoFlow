@@ -1,8 +1,11 @@
 import json
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from runpy import run_path
+from unittest.mock import patch
 
 from lab4_artifacts import write_coverage_artifacts
 from lab4_diagnostics import compare_findings, scanner_report
@@ -99,6 +102,17 @@ class TestAndCoverageGateTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(dir=local)
         self.addCleanup(temporary.cleanup)
         self.artifacts = Path(temporary.name)
+
+    def test_tools_interpreter_keeps_the_venv_launcher_path(self):
+        executable = self.artifacts / "tools" / "bin" / "python"
+        executable.parent.mkdir(parents=True)
+        if os.name == "posix":
+            executable.symlink_to(sys.executable)
+            self.assertTrue(executable.is_symlink())
+            self.assertNotEqual(executable.resolve(), executable.absolute())
+        relative = os.path.relpath(executable)
+        with patch.object(Path, "resolve", side_effect=AssertionError("must preserve the venv launcher")):
+            self.assertEqual(self.checks["tools_interpreter"](relative), str(executable.absolute()))
 
     def test_completed_tests_are_accepted_by_both_reporters(self):
         reports = {
