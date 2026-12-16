@@ -4,14 +4,16 @@ config:
   htmlLabels: false
 ---
 flowchart TB
-    browser(["Браузеры сотрудников · доверенная LAN<br/>POS · Waiter · Kitchen · Office"])
-    subgraph compose["Compose · restoflow · изолированная сеть"]
-        front["frontend · React / TypeScript<br/>Статические файлы и reverse proxy"]
-        back["backend · Django / DRF<br/>PIN, сессии, API, бизнес-правила и ORM"]
-        db[("database · PostgreSQL<br/>Сессии, столы, заказы, платежи, журнал")]
-        disk["Отдельный постоянный том RestoFlow"]
+    browser(["Браузер на хосте · проверено<br/>POS · Waiter · Kitchen · Office"])
+    lan(["Устройства сотрудников · доверенная LAN<br/>Целевой доступ · F2 открыт"])
+    subgraph compose["Docker Compose · restoflow-compose"]
+        front["frontend · Nginx<br/>TLS, React / TypeScript и прокси API"]
+        back["backend · Gunicorn<br/>Django 5.2.20 · DRF 3.18.2<br/>API, бизнес-правила и ORM"]
+        db[("db · PostgreSQL 16<br/>Проверена версия 16.16")]
+        disk["postgres_data · постоянный том"]
     end
-    browser -->|HTTPS · единый origin| front
-    front -->|HTTP · внутренний API| back
-    back -->|PostgreSQL wire protocol · SQL| db
+    browser -->|HTTPS · 127.0.0.1:5445 по умолчанию| front
+    lan -.->|HTTPS · доверенный сертификат| front
+    front -->|HTTP · backend:8000 · сеть application| back
+    back -->|PostgreSQL · db:5432 · сеть database| db
     db --- disk
