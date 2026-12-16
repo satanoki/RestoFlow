@@ -1,0 +1,90 @@
+name: restoflow-compose
+
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    ports:
+      - "127.0.0.1:${RESTOFLOW_HTTPS_PORT:-5445}:443"
+    volumes:
+      - type: bind
+        source: ./.local-compose/tls
+        target: /etc/nginx/tls
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - edge
+      - application
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    environment:
+      DJANGO_SETTINGS_MODULE: restoflow.settings_compose
+      RESTOFLOW_DJANGO_SECRET_KEY: ${RESTOFLOW_DJANGO_SECRET_KEY:?Set RESTOFLOW_DJANGO_SECRET_KEY}
+      RESTOFLOW_PG_PASSWORD: ${RESTOFLOW_PG_PASSWORD:?Set RESTOFLOW_PG_PASSWORD}
+      RESTOFLOW_PIN_LOOKUP_KEY: ${RESTOFLOW_PIN_LOOKUP_KEY:?Set RESTOFLOW_PIN_LOOKUP_KEY}
+      RESTOFLOW_PIN_VERIFY_KEY: ${RESTOFLOW_PIN_VERIFY_KEY:?Set RESTOFLOW_PIN_VERIFY_KEY}
+    command:
+      - sh
+      - -ec
+      - |
+        python manage.py migrate --noinput
+        exec gunicorn --bind 0.0.0.0:8000 --workers 2 --no-control-socket restoflow.wsgi:application
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - application
+      - database
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          from urllib.request import Request, urlopen;
+          request = Request('http://127.0.0.1:8000/healthz', headers={'X-Forwarded-Proto': 'https'});
+          urlopen(request, timeout=2).close()
+      interval: 5s
+      timeout: 3s
+      retries: 8
+      start_period: 30s
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: restoflow_compose
+      POSTGRES_USER: restoflow
+      POSTGRES_PASSWORD: ${RESTOFLOW_PG_PASSWORD:?Set RESTOFLOW_PG_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - database
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "restoflow", "-d", "restoflow_compose"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+
+networks:
+  edge:
+  application:
+    internal: true
+  database:
+    internal: true
+
+volumes:
+  postgres_data:

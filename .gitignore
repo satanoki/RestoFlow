@@ -43,6 +43,7 @@ docs/*.pdf
 .coverage
 /htmlcov/
 /.local-swagger/
+/.local-compose/
 
 # System
 Thumbs.db

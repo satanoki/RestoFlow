@@ -8,7 +8,7 @@ RestoFlow — учебное веб-приложение для автомати
 
 ## Состояние проекта
 
-Текущая версия — рабочий MVP на SQLite. В нём доступны заказы за столом и навынос, меню, кухонная очередь, фиксация оплаты, история и отчёты. В проекте ЛР1 подготовлена уточнённая целевая спецификация: три роли, персональный четырёхзначный PIN, основной зал из 11 столов, одна кухня, общий счёт по гостям и три способа внутренней оплаты. Новая редакция ТЗ и ERD ожидает согласования преподавателем. Эти функции ещё не реализованы в текущем MVP. Результаты предыдущих проверок и ограничения приведены в [матрице соответствия](docs/COMPLIANCE_MATRIX.md).
+POS, Waiter, Kitchen и Office подключены к PostgreSQL API. Настольные сценарии проверены в S2-02F1. Приёмка на физическом телефоне и замер задержек LAN остаются открытыми. Для целевого стенда подготовлен запуск через [Docker Compose](#целевой-стенд-через-docker-compose). Исходный MVP на SQLite сохранён для отката. Редакция ТЗ и ERD ожидает согласования преподавателем. [Протокол проверок](docs/testing.md) · [Матрица соответствия](docs/COMPLIANCE_MATRIX.md)
 
 ## Целевые модули
 
@@ -28,7 +28,7 @@ RestoFlow — учебное веб-приложение для автомати
 | Сервер | Python 3.10, Django 5.2.17, Django REST Framework 3.16.1 | Python 3.13.17, Django 5.2.17, DRF 3.16.1, модульный монолит. Проверена совместимость текущего MVP на SQLite. |
 | Клиент | React 18.3.1, TypeScript 5.8.3, Vite 6.4.6, Tailwind CSS 4.3.5 | React/TypeScript, четыре рабочих места в одном веб-клиенте. |
 | Хранение | SQLite, Django ORM | PostgreSQL 16 (проверена 16.16), Psycopg 3.3.10, Django ORM. Целевые миграции, DAL и импорт справочников проверены в S1-05. |
-| Развёртывание | Локальный запуск Django и Vite Preview из Windows CMD | Docker Compose, сервисы `frontend`, `backend` и `database`, единый HTTPS-вход и отдельный том PostgreSQL. |
+| Развёртывание | Локальный запуск Django и Vite Preview из Windows CMD | Docker Compose, Nginx (`frontend`), Gunicorn (`backend`) и PostgreSQL (`db`), единый HTTPS-вход и постоянный том. |
 
 Целевой API использует drf-spectacular 0.30.0 и drf-spectacular-sidecar 2026.10.1. Coverage.py, Ruff, Bandit и pip-audit проверены отдельно как инструменты следующих этапов.
 
@@ -41,6 +41,8 @@ RestoFlow — учебное веб-приложение для автомати
 - [Доска GitHub Projects](https://github.com/users/satanoki/projects/1) — 15 задач двух спринтов.
 
 ## Установка и запуск на Windows
+
+Целевой стенд на PostgreSQL запускается через [Docker Compose](#целевой-стенд-через-docker-compose). Инструкции ниже относятся к сохранённому MVP на SQLite.
 
 Откройте **CMD** в корне репозитория. Нужны Python 3.10, доступный как `python`, и Node.js с npm. По предыдущей проверке запускался на Node.js 26. При первой установке нужен доступ к PyPI и npm. Активировать `.venv` вручную не требуется, скрипты используют её Python напрямую.
 
@@ -377,3 +379,125 @@ npm.cmd --prefix frontend run preview:target
 Для Office выберите «Управление» и войдите с PIN администратора. Откроются отчёты по продажам. Измените период и нажмите «Применить». «Скачать CSV» выгружает данные за показанные даты. Начальная и конечная даты включены по московскому времени. В истории нажмите номер заказа для просмотра деталей. Итоговый чек доступен у закрытых заказов. В журнале аудита нажмите название действия, чтобы увидеть данные до и после изменения.
 
 В «Меню» раскройте категорию, блюдо и вариант для работы с ценами, группами и модификаторами. Команда «В архив» сохраняет данные оформленных заказов. В «Стоп-листе» можно изменить доступность блюда, варианта или модификатора. В «Сотрудниках» доступны создание, редактирование, смена PIN и управление активностью. Если ответ на операцию с PIN потерян, пока страница открыта можно повторить исходную команду. После перезагрузки проверьте список сотрудников или вход с новым PIN, прежде чем отправлять новую команду.
+
+## Целевой стенд через Docker Compose
+
+Нужны запущенный Docker Engine **28.0.0 или новее**, Docker Compose с поддержкой `up --wait` и OpenSSL. Проверьте версию сервера командой `docker version --format "{{.Server.Version}}"`. Минимальная версия Engine учитывает ограничение доступа к портам, опубликованным на loopback. В Windows подойдёт OpenSSL из Git for Windows. Python, Node.js и активация `.venv` для Compose не требуются. После публикации ревизии с `docker-compose.yml` команды для чистого клона выполняются в **CMD**, **PowerShell** или **POSIX shell**. [Публикация портов Docker](https://docs.docker.com/engine/network/port-publishing/)
+
+```text
+git clone --branch develop https://github.com/satanoki/RestoFlow.git
+cd RestoFlow
+```
+
+Остальные команды выполняйте из корня репозитория. Compose-проект `restoflow-compose` использует собственные сети и том `restoflow-compose_postgres_data`. Конфигурация `compose.postgres.yml` используется отдельно для прежней разработки.
+
+### Настройки и локальный HTTPS
+
+В **CMD** скопируйте шаблон командой `copy .env.example .env`, в **PowerShell** — `Copy-Item .env.example .env`, в **POSIX shell** — `cp .env.example .env`. Эти команды предназначены для первого запуска. Если `.env` уже существует, дополните его без перезаписи прежних значений. Для каждого из четырёх пустых полей выполните отдельный запуск `openssl rand -hex 32`. В Windows с OpenSSL из Git for Windows выполните `& "$env:ProgramFiles/Git/usr/bin/openssl.exe" rand -hex 32` в PowerShell. Сохраните значения между запусками. Ключи PIN нужны для входа в аккаунты, созданные на этом томе. Файл `.env` игнорируется Git. Если используете другой файл окружения, подставляйте `--env-file ИМЯ_ФАЙЛА` во все команды после `docker compose`.
+
+В **PowerShell** из корня репозитория подготовьте сертификат для `localhost` и `127.0.0.1`. При наличии подходящих файлов в `.local-compose/tls` сохраните их и пропустите генерацию.
+
+```powershell
+New-Item -ItemType Directory -Force .local-compose/tls | Out-Null
+$restoflowOpenSsl = "$env:ProgramFiles/Git/usr/bin/openssl.exe"
+& $restoflowOpenSsl req -x509 -newkey rsa:2048 -nodes -days 7 -sha256 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' -out .local-compose/tls/localhost.pem -keyout .local-compose/tls/localhost.key
+```
+
+Для **POSIX shell** создайте тот же каталог и сертификат.
+
+```sh
+mkdir -p .local-compose/tls
+openssl req -x509 -newkey rsa:2048 -nodes -days 7 -sha256 -subj '/CN=localhost' \
+  -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' -addext 'basicConstraints=critical,CA:FALSE' \
+  -addext 'extendedKeyUsage=serverAuth' -out .local-compose/tls/localhost.pem -keyout .local-compose/tls/localhost.key
+```
+
+Сертификат и ключ подключаются к Nginx только для чтения. Для входа из браузера нужен доверенный сертификат. Можно предоставить собственную доверенную пару для этих адресов или доверить только свой локальный сертификат после сверки отпечатка. Отпечаток выводит `openssl x509 -in .local-compose/tls/localhost.pem -noout -fingerprint -sha256`. После смены файлов перезапустите Nginx командой `docker compose -p restoflow-compose -f docker-compose.yml restart frontend`.
+
+### Запуск и наполнение
+
+Перед запуском нового стенда проверьте, свободно ли выбранное имя Compose-проекта. Пример для `restoflow-compose` выполняется в **CMD**, **PowerShell** или **POSIX shell**.
+
+```text
+docker ps -a --filter "label=com.docker.compose.project=restoflow-compose" --format "{{.Names}}"
+docker network ls --filter "label=com.docker.compose.project=restoflow-compose" --format "{{.Name}}"
+docker volume ls --filter "name=^restoflow-compose_postgres_data$" --format "{{.Name}}"
+```
+
+Для нового стенда все три команды должны завершиться успешно и не вывести имён ресурсов. Если имя занято, выберите новое, например `restoflow-compose-lab`, и повторите проверку, подставив его в фильтры. Для параллельного запуска используйте отдельный каталог со своим `.env` и свободный `RESTOFLOW_HTTPS_PORT`. Docker Compose определяет контейнеры, сети и том по имени проекта, поэтому смена одного порта их не изолирует. Во всех командах для выбранного стенда используйте одно и то же имя после `-p`, включая запуск, `ps`, `exec`, остановку и пересоздание. Для перезапуска существующего стенда используйте его исходный каталог, имя и `.env`.
+
+Из корня выбранного стенда проверьте доступность его HTTPS-порта. Для первого стенда в примере это 5445. Затем выполните команды ниже, подставив проверенное имя проекта. Compose соберёт образы, создаст отдельный том, применит миграции и дождётся готовности трёх сервисов.
+
+```text
+docker compose -p restoflow-compose -f docker-compose.yml config --quiet
+docker compose -p restoflow-compose -f docker-compose.yml up --build --wait
+docker compose -p restoflow-compose -f docker-compose.yml ps
+docker compose -p restoflow-compose -f docker-compose.yml exec backend python manage.py seed_restaurant
+docker compose -p restoflow-compose -f docker-compose.yml exec backend python manage.py seed_demo_employees
+```
+
+Последние две команды наполняют демобазу. При создании сотрудников введите три разных вымышленных четырёхзначных PIN скрытым вводом. При повторном наполнении импорт сверяет существующие записи и сообщает о расхождении, если данные были изменены. Создавать справочники и сотрудников при каждом старте не требуется.
+
+Откройте клиент на HTTPS-порту своего стенда, например [https://localhost:5445/](https://localhost:5445/), и выберите модуль. Демо-администратор входит в «Управление», «Кассу» или «Кухню», демо-официант — в «Кассу» и «Официант», демо-повар — в «Кухню». Документация API доступна по пути [`/docs/`](https://localhost:5445/docs/). Напрямую с хоста опубликован только HTTPS Nginx на loopback. Backend и PostgreSQL доступны сервисам в их контейнерных сетях.
+
+Для базовой проверки без импорта сертификата в системное хранилище выполните `curl --cacert .local-compose/tls/localhost.pem https://localhost:5445/healthz` из корня проекта в POSIX shell. В Windows используйте клиент с поддержкой PEM-файла доверия или откройте `/healthz` в браузере после настройки доверия. Ответ `ok` подтверждает проход через Nginx до Django и ответ PostgreSQL. Чтобы остановить стенд с сохранением тома, выполните `docker compose -p restoflow-compose -f docker-compose.yml stop`.
+
+### Резервные копии
+
+Проверка восстановления выполняется на изолированном тестовом стенде. Сверьте проект, контейнер `db` и имя исходной БД. В примерах тестовый стенд запущен под именем `restoflow-compose-check` из собственного каталога со своим `.env` и томом. Выполните блок для своей оболочки из корня стенда. Создайте каталог `.local-compose/backups` и для каждого нового прогона замените имена `control.dump`, `control-checked.dump` и `restoflow_restore_check` на свободные. Цепочка останавливается после ошибки. `pg_restore` запускается только после успешного `createdb`.
+
+**CMD**
+
+```bat
+if exist ".local-compose\backups\control.dump" (
+  echo Backup file already exists. Choose a new name.
+) else (
+  docker compose -p restoflow-compose-check -f docker-compose.yml exec -T db sh -ec "umask 077; set -C; pg_dump -U restoflow -d restoflow_compose -Fc --no-owner --no-acl > /tmp/control.dump" && ^
+  docker compose -p restoflow-compose-check -f docker-compose.yml cp db:/tmp/control.dump .local-compose/backups/control.dump && ^
+  docker compose -p restoflow-compose-check -f docker-compose.yml exec -T db sh -ec "if test -e /tmp/control-checked.dump; then exit 1; fi" && ^
+  docker compose -p restoflow-compose-check -f docker-compose.yml cp .local-compose/backups/control.dump db:/tmp/control-checked.dump && ^
+  docker compose -p restoflow-compose-check -f docker-compose.yml exec -T db sh -ec "createdb -U restoflow --template=template0 restoflow_restore_check && exec pg_restore -U restoflow -d restoflow_restore_check --single-transaction --exit-on-error --no-owner --no-privileges /tmp/control-checked.dump"
+)
+```
+
+**PowerShell**, включая Windows PowerShell 5.1
+
+```powershell
+& {
+    if (Test-Path -LiteralPath '.local-compose/backups/control.dump') {
+        throw 'Backup file already exists. Choose a new name.'
+    }
+
+    function Invoke-RestoFlowRecovery {
+        docker compose -p restoflow-compose-check -f docker-compose.yml @args
+        if ($LASTEXITCODE -ne 0) { throw "Compose command failed with exit code $LASTEXITCODE" }
+    }
+
+    Invoke-RestoFlowRecovery exec -T db sh -ec 'umask 077; set -C; pg_dump -U restoflow -d restoflow_compose -Fc --no-owner --no-acl > /tmp/control.dump'
+    Invoke-RestoFlowRecovery cp db:/tmp/control.dump .local-compose/backups/control.dump
+    Invoke-RestoFlowRecovery exec -T db test ! -e /tmp/control-checked.dump
+    Invoke-RestoFlowRecovery cp .local-compose/backups/control.dump db:/tmp/control-checked.dump
+    Invoke-RestoFlowRecovery exec -T db sh -ec 'createdb -U restoflow --template=template0 restoflow_restore_check && exec pg_restore -U restoflow -d restoflow_restore_check --single-transaction --exit-on-error --no-owner --no-privileges /tmp/control-checked.dump'
+}
+```
+
+**POSIX shell**
+
+```sh
+(
+  if [ -e .local-compose/backups/control.dump ]; then
+    printf '%s\n' 'Backup file already exists. Choose a new name.' >&2
+    exit 1
+  fi
+  compose_recovery() { docker compose -p restoflow-compose-check -f docker-compose.yml "$@"; }
+  compose_recovery exec -T db sh -ec 'umask 077; set -C; pg_dump -U restoflow -d restoflow_compose -Fc --no-owner --no-acl > /tmp/control.dump' &&
+  compose_recovery cp db:/tmp/control.dump .local-compose/backups/control.dump &&
+  compose_recovery exec -T db test ! -e /tmp/control-checked.dump &&
+  compose_recovery cp .local-compose/backups/control.dump db:/tmp/control-checked.dump &&
+  compose_recovery exec -T db sh -ec 'createdb -U restoflow --template=template0 restoflow_restore_check && exec pg_restore -U restoflow -d restoflow_restore_check --single-transaction --exit-on-error --no-owner --no-privileges /tmp/control-checked.dump'
+)
+```
+
+Зафиксируйте SHA‑256 сохранённого файла и сравните исходную и восстановленную БД запросами только для чтения. Проверьте заказы, позиции, платежи, историю и аудит. Дамп БД храните вне Git. Файл окружения с ключами PIN нужен отдельно, если при восстановлении потребуется вход в прежние учётные записи.
+
+Копию исходной SQLite создавайте через `sqlite3.Connection.backup()` из соединения с `backend/db.sqlite3` в режиме только чтения, в отдельный файл под `.local-compose/backups`. Для этого шага на Windows подойдёт Python из старой `.venv`. Проверьте `PRAGMA integrity_check` на копии и SHA‑256 исходного файла до и после. Результаты контрольного восстановления приведены в [протоколе S2-03B](docs/testing.md#s2-03b--резервное-копирование-и-восстановление-16122026).

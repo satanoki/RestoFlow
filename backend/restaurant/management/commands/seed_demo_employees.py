@@ -27,8 +27,12 @@ class Command(BaseCommand):
     @sensitive_variables()
     def handle(self, *args, **options):
         database = connection.settings_dict["NAME"]
+        isolated_profiles = {
+            "restoflow.settings_swagger_local": "restoflow_swagger",
+            "restoflow.settings_compose": "restoflow_compose",
+        }
         allowed = database in {"restoflow", "restoflow_test"} or (
-            database == "restoflow_swagger" and settings.SETTINGS_MODULE == "restoflow.settings_swagger_local"
+            database == isolated_profiles.get(settings.SETTINGS_MODULE)
         )
         if connection.vendor != "postgresql" or not allowed:
             raise CommandError("Use the isolated RestoFlow PostgreSQL profile.")
